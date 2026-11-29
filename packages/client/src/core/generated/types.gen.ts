@@ -9695,6 +9695,10 @@ export type TargetingContextNode = {
    */
   knownKeys?: Array<string>;
   /**
+   * Values this string is usually compared with, for completion. Not a closed set
+   */
+  knownValues?: Array<TargetingKnownValue>;
+  /**
    * Name as it is written in a rule
    */
   name: string;
@@ -9710,6 +9714,21 @@ export type TargetingContextNode = {
    * Shape shared by every entry, for a map
    */
   values?: TargetingContextNode;
+};
+
+export type TargetingKnownValue = {
+  /**
+   * What the value is, when the label is not enough
+   */
+  description?: string;
+  /**
+   * Human-readable name of the value, e.g. a plan's display name
+   */
+  label?: string;
+  /**
+   * The literal as it is written in a rule, e.g. a plan's slug
+   */
+  value: string;
 };
 
 export type TargetingRuleDraft = {

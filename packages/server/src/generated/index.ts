@@ -1790,6 +1790,7 @@ export type {
   SystemTokenIssuanceDelivered,
   TargetingContext,
   TargetingContextNode,
+  TargetingKnownValue,
   TargetingRuleDraft,
   TargetingRuleIssue,
   TargetingRuleRehearsal,

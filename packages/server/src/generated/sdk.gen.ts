@@ -2527,7 +2527,7 @@ export class Connectors {
   /**
    * Activate connector
    *
-   * Activates a registered connector for the authenticated organization. Idempotent: activating an already-active connector succeeds without changing when it was first activated. Refused when the organization's license does not include the connector (403), or when it already has as many active connectors as its license allows (409 ActivateConnector.LimitReached).
+   * Activates a registered connector for the authenticated organization. Idempotent: activating an already-active connector succeeds without changing when it was first activated. Refused when the organization's license does not include the connector (403), or when it already has as many active connectors as its license allows (409 ActivateConnector.EntitlementLimitReached).
    */
   public static activateConnector<ThrowOnError extends boolean = false>(
     options: Options<ActivateConnectorData, ThrowOnError>,
@@ -2602,7 +2602,7 @@ export class Connectors {
   /**
    * Upsert connector settings
    *
-   * Create or update connector settings for the authenticated organization. Write-only fields (flagged `writeOnly` in the connector settings schema) may be omitted or sent as `***` to keep the stored value; they are returned redacted. Saving settings activates the connector, so it is refused as an activation is: 409 ActivateConnector.LimitReached when the organization already has as many active connectors as its license allows.
+   * Create or update connector settings for the authenticated organization. Write-only fields (flagged `writeOnly` in the connector settings schema) may be omitted or sent as `***` to keep the stored value; they are returned redacted. Saving settings activates the connector, so it is refused as an activation is: 409 ActivateConnector.EntitlementLimitReached when the organization already has as many active connectors as its license allows.
    */
   public static updateConnectorSettings<ThrowOnError extends boolean = false>(
     options: Options<UpdateConnectorSettingsData, ThrowOnError>,
@@ -3654,7 +3654,7 @@ export class Featureflags {
   /**
    * Get the targeting context schema
    *
-   * Returns the identifiers a targeting rule may read, with their types and descriptions, including the organization's own entitlement slugs. Intended for an editor: it is what autocomplete and hover documentation are built from. The set is not closed — a rule may also target on attributes the caller supplies in its own evaluation context.
+   * Returns the identifiers a targeting rule may read, with their types and descriptions, including the organization's own entitlement slugs, and the values a string fact is usually compared with: its plans, license versions and deployment zones, and the fixed sets of license types and instance statuses. Intended for an editor: it is what autocomplete and hover documentation are built from. The set is not closed — a rule may also target on attributes the caller supplies in its own evaluation context.
    */
   public static getTargetingContext<ThrowOnError extends boolean = false>(
     options?: Options<GetTargetingContextData, ThrowOnError>,
@@ -3679,7 +3679,7 @@ export class Featureflags {
   /**
    * Check a targeting rule
    *
-   * Runs the same check create and update run before accepting a targeting rule, and reports what it found without writing anything. A rule that references a fact or an entitlement that does not exist does not fail loudly at evaluation — it simply never matches — so this is what lets an editor say so while the rule is being written. A rejected rule is a 200 carrying `valid: false`, not a client error.
+   * Runs the same check create and update run before accepting a targeting rule, and reports what it found without writing anything. A rule that references a fact or an entitlement that does not exist, or compares a plan, license version, deployment zone, license type or instance status with a value that does not exist, does not fail loudly at evaluation — it simply never matches — so this is what lets an editor say so while the rule is being written. A rejected rule is a 200 carrying `valid: false`, not a client error.
    */
   public static lintTargetingRule<ThrowOnError extends boolean = false>(
     options: Options<LintTargetingRuleData, ThrowOnError>,
