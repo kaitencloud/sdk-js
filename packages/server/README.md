@@ -41,9 +41,10 @@ which a release without it ignores: the report is counted at every sending and i
 no `transactionId`. Kaiten serves billing's routes from 26.10.7 on. `Public.getPublicCatalog`
 and `Public.createCheckoutSession` send a publishable key given in `auth` as
 `Kaiten-Publishable-Key`, which Kaiten reads from 26.11.3 on, and the AI credit routes are in
-Kaiten from 26.11.3 on. The `metadata` member of `Instances.patchInstance`'s body needs a
-Kaiten release that carries the metadata merge, and an earlier one refuses it with a 422. The classes and operations of 1.0.0, OFREP's excepted, are still there
-and work against the Kaiten releases they worked against.
+Kaiten from 26.11.3 on. The `metadata` member of `Instances.patchInstance`'s body needs
+Kaiten 26.11.4 or later, and an earlier release refuses it with a 422. The classes and
+operations of 1.0.0, OFREP's excepted, are still there and work against the Kaiten releases
+they worked against.
 
 ## Quick start
 
@@ -261,8 +262,8 @@ metadata is validated as on `updateInstance`: a declared metadata field that ref
 a `KaitenError` with the code `MetadataValidation.Failed`, and nothing of the patch is
 written.
 
-`metadata` needs a Kaiten release that carries the metadata merge on
-`PATCH /instances/{instanceSlug}`; an earlier one refuses the key with a 422.
+`metadata` needs Kaiten 26.11.4 or later, the first release whose
+`PATCH /instances/{instanceSlug}` merges it; an earlier one refuses the key with a 422.
 
 ## Invoices and the handoff queue
 
