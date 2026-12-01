@@ -267,7 +267,9 @@ The packages follow semantic versioning. `patch` is a fix with no API impact,
 BREAKING in its summary.
 
 On `main`, the Release workflow keeps a **chore: version packages** pull request up
-to date: it bumps versions and writes the changelogs. Merging it publishes the
+to date: it bumps versions and writes the changelogs. It does so as the
+`kaiten-release` GitHub App rather than with the workflow's own token, so that pull
+request runs CI like any other. Merging it publishes the
 bumped packages to npm, tags them and creates the GitHub releases. The publish uses
 npm trusted publishing, so no npm token is stored anywhere.
 
