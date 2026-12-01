@@ -1,5 +1,21 @@
 # @kaitencloud/client
 
+## 2.1.0
+
+### Minor Changes
+
+- [#65](https://github.com/kaitencloud/sdk-js/pull/65) [`0db5c4f`](https://github.com/kaitencloud/sdk-js/commit/0db5c4f95001e1d78f1c3c7ab4971b7eff18bbcb) Thanks [@Alexkuva](https://github.com/Alexkuva)! - The API contract is synced with Kaiten 26.11.4 (`@kaitencloud/openapi` 4.4.0). `TargetingContextNode` gains an optional `knownValues`, a list of `TargetingKnownValue` (a `value`, with an optional `label` and `description`): the values a string fact is usually compared with, such as the organization's plans, license versions and deployment zones, as `KaitenApi.getTargetingContext` in the client and `Featureflags.getTargetingContext` in the server return them. `activateConnector` and `updateConnectorSettings` (`Connectors` in the server) can answer a 409 `ActivateConnector.EntitlementLimitReached` when the organization already has as many active connectors as its license allows, and `updateConnectorSettings` a 503 with `Retry-After` when a payment provider could not be reached; their generated error types carry them.
+
+- [#66](https://github.com/kaitencloud/sdk-js/pull/66) [`7cbef70`](https://github.com/kaitencloud/sdk-js/commit/7cbef70a3f7858c093513e2c76cd32ac8423a87d) Thanks [@Lleios](https://github.com/Lleios)! - `PatchInstanceBody` gains an optional `metadata` member, as the API contract now does: `KaitenApi.patchInstance` in the client and `Instances.patchInstance` in the server can change individual metadata keys of an instance without reading it first. The keys sent are merged at the first level into the stored metadata: a key present is set, its value replacing the stored one whole; a key whose value is `null` is removed; keys not named are kept. The merged result is validated against the organization's declared instance metadata fields, as on `PUT`.
+
+  - A Kaiten server that predates the metadata merge refuses the `metadata` key with a 422.
+
+- [#66](https://github.com/kaitencloud/sdk-js/pull/66) [`7cbef70`](https://github.com/kaitencloud/sdk-js/commit/7cbef70a3f7858c093513e2c76cd32ac8423a87d) Thanks [@Lleios](https://github.com/Lleios)! - A release carries an optional `releaseNote`, its release notes in markdown, as the API contract now does: `Release` and `ReleaseWritable` gain the member, and so does `ReleaseDelivered`, the payload of the release webhooks. It is set when the release is created (`KaitenApi.createRelease` in the client, `Releases.createRelease` in the server) and returned when a single release is read (`KaitenApi.getReleaseBySlug`, `DeploymentZones.getReleaseBySlug`); list responses omit it.
+
+- [#68](https://github.com/kaitencloud/sdk-js/pull/68) [`0b16063`](https://github.com/kaitencloud/sdk-js/commit/0b160635c329130c2a5cf8a12df8fc6a927b8a9b) Thanks [@Alexkuva](https://github.com/Alexkuva)! - `ServiceAccounts.deleteServiceAccount` in the server, and `KaitenApi.deleteServiceAccount` in the client, delete a service account of the organization, as the API contract now does with `DELETE /service-accounts/{serviceAccountSlug}`. Every token the account still holds is revoked with it and stops authenticating at once; what the account wrote keeps it as its author, and its slug can be given to a new account. A slug the organization holds no account under throws a `KaitenError` with the code `ServiceAccount.NotFound`. On Kaiten Cloud, a deleted account no longer counts against the service-accounts allowance of the organization's license. The server README has a "Service accounts" section.
+
+  - It needs Kaiten 26.11.4 or later, the first release that serves `DELETE /service-accounts/{serviceAccountSlug}`.
+
 ## 2.0.0
 
 ### Major Changes
