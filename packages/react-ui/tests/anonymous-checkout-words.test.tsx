@@ -138,3 +138,17 @@ test("a host that overrides one word of a language that has none still has the E
   expect(words.continue).toBe("Go");
   expect(words.startFree).toBe(englishAnonymousCheckoutWords.startFree);
 });
+
+test("a pack written before the words of a checkout Kaiten completes says them in English", () => {
+  const {
+    completing: _completing,
+    completingAdvice: _advice,
+    completionPending: _pending,
+    ...older
+  } = fr.anonymousCheckout!;
+  const words = probe({ ...fr, anonymousCheckout: older });
+  expect(words.humanCheck).toBe(fr.anonymousCheckout!.humanCheck);
+  expect(words.completing).toBe(englishAnonymousCheckoutWords.completing);
+  expect(words.completingAdvice).toBe(englishAnonymousCheckoutWords.completingAdvice);
+  expect(words.completionPending).toBe(englishAnonymousCheckoutWords.completionPending);
+});
