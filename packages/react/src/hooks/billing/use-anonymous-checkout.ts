@@ -727,8 +727,8 @@ export function useAnonymousCheckout(
         // has nothing to read.
         if (problem?.kind !== "session_lost" && problem?.kind !== "rate_limited") {
           const session = await current.getCheckoutSession(sessionId).catch(() => null);
-          const settled = session !== null && session.status !== "OPEN";
-          if (session !== null && (settled || session.paymentMethodSaved === true)) {
+          const movedOn = session !== null && session.status !== "OPEN";
+          if (session !== null && (movedOn || session.paymentMethodSaved === true)) {
             settle(session);
             if (session.status === "OPEN") markCheckoutReturn(sessionId);
             else clearCheckoutReturn();

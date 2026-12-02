@@ -147,9 +147,8 @@ describe("the anonymous checkout double", () => {
     // Before the setup is done, the confirm still asks for the payment method.
     expect((await checkout.confirmCheckout(sessionId)).status).toBe("requires_payment_method");
     checkout.completeSetup(sessionId);
-    expect(
-      await checkout.confirmCheckout(sessionId).catch((error: unknown) => error),
-    ).toBe(refusal);
+    const refused = await checkout.confirmCheckout(sessionId).catch((error: unknown) => error);
+    expect(refused).toBe(refusal);
     expect(await checkout.getCheckoutSession(sessionId)).toMatchObject({
       status: "OPEN",
       paymentMethodSaved: true,
