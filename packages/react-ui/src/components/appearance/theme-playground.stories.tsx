@@ -4,7 +4,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { scenarioNinjaOsaka } from "../../../.storybook/kaiten-sushi-shop.ts";
 import { ThemePlayground } from "../../../.storybook/theme-playground/editor.tsx";
+import { EMPTY_DRAFT } from "../../../.storybook/theme-playground/serialize.ts";
 
 /**
  * A live editor over `appearance.variables`, in the spirit of tweakcn: change a token,
@@ -56,6 +58,26 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Playground: Story = {};
+
+/**
+ * A brand colour applied to what a shop sells with: Kaiten Sushi Shop's pricing table and the wall
+ * over Ninja Osaka's menu editor, at 5 of its 5 menu items, in light and dark, with `colorPrimary`
+ * set to the violet `#8F52EA`. The config below the previews is the one line that changed.
+ */
+export const BrandColour: Story = {
+  name: "Brand colour on the pricing table and the paywall",
+  args: {
+    initialDraft: { ...EMPTY_DRAFT, variables: { colorPrimary: "#8F52EA" } },
+    initialSurface: "selling",
+    scenario: scenarioNinjaOsaka(),
+    paywall: { entitlement: "menu-items", threshold: 0.8, label: "Menu editor", withAction: true },
+    pricingColumns: 3,
+  },
+  play: async ({ canvasElement }) => {
+    const code = canvasElement.querySelector('[data-ktnpg="config"]')!;
+    await waitFor(() => expect(code.textContent).toContain('colorPrimary: "#8F52EA"'));
+  },
+};
 
 /**
  * The property that makes the export safe to paste: an untouched editor produces an

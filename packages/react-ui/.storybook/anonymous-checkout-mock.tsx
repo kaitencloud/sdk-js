@@ -117,6 +117,8 @@ export interface StoryAnonymousOptions {
   returnedTo?: string;
   /** The plans of the catalogue. Default: Growth, Starter, Lite and Pro. */
   plans?: Plan[];
+  /** What the double sells, besides its own demo plans: the prices of `plans` it must know. */
+  sales?: MockCheckoutPlan[];
 }
 
 let latest: MockKaitenAnonymousCheckoutClient | null = null;
@@ -186,7 +188,7 @@ function Shell({
     const undo: (() => void)[] = [installTurnstileDouble(options.widget)];
 
     const base = createMockKaitenAnonymousCheckoutClient({
-      plans: [...demoAnonymousCheckoutPlans(), PRO_SALE],
+      plans: [...demoAnonymousCheckoutPlans(), PRO_SALE, ...(options.sales ?? [])],
       delayMs: options.delayMs,
       fail: options.fail,
     });

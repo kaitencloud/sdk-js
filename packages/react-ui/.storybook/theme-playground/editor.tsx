@@ -18,7 +18,12 @@ import { Button } from "../../src/components/ui/button.tsx";
 import { Card, CardContent } from "../../src/components/ui/card.tsx";
 import { Input } from "../../src/components/ui/input.tsx";
 import { Separator } from "../../src/components/ui/separator.tsx";
-import { createStoryClient, scenarioPortalDefault, STORYBOOK_API_BASE } from "../kaiten-mock.tsx";
+import {
+  createStoryClient,
+  scenarioPortalDefault,
+  STORYBOOK_API_BASE,
+  type KaitenFetchMockScenario,
+} from "../kaiten-mock.tsx";
 import { PLAYGROUND_CSS } from "./styles.ts";
 import {
   ALL_KEYS,
@@ -40,12 +45,13 @@ import {
 } from "./serialize.ts";
 import { parseShadcnCss, type ShadcnImportResult } from "./shadcn.ts";
 
-const scenario = scenarioPortalDefault();
+const defaultScenario = scenarioPortalDefault();
 
-type Surface = "all" | "pricing" | "portal" | "paywall" | "badge";
+export type Surface = "all" | "selling" | "pricing" | "portal" | "paywall" | "badge";
 
 const SURFACES: Array<{ value: Surface; label: string }> = [
   { value: "all", label: "Everything" },
+  { value: "selling", label: "Pricing table and paywall" },
   { value: "pricing", label: "Pricing table" },
   { value: "portal", label: "Customer portal" },
   { value: "paywall", label: "Paywall" },
@@ -73,8 +79,14 @@ const LABEL_CLASS = "text-muted-foreground text-[11px] font-medium tracking-wide
  * block matches `.dark .kaiten`, so a light panel inside a dark ancestor would still
  * resolve dark.
  */
-function PlaygroundProvider({ children }: { children: React.ReactNode }) {
-  const client = React.useMemo(() => createStoryClient(scenario), []);
+function PlaygroundProvider({
+  scenario,
+  children,
+}: {
+  scenario: KaitenFetchMockScenario;
+  children: React.ReactNode;
+}) {
+  const client = React.useMemo(() => createStoryClient(scenario), [scenario]);
   const cache = React.useMemo<Cache>(() => new Map(), []);
   const provider = React.useCallback(() => cache, [cache]);
 
@@ -95,6 +107,25 @@ function PlaygroundProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+type PricingColumns = NonNullable<React.ComponentProps<typeof PricingTable>["numberOfColumns"]>;
+
+/** The quota the paywall preview gates, how far in its wall rises, and what it covers. */
+export interface PlaygroundPaywall {
+  entitlement: string;
+  threshold: number;
+  label: string;
+  /** Wire `onUpgrade`, so the wall shows its action button and the brand colour on it. */
+  withAction?: boolean;
+}
+
+/* A low threshold against the default fixture's 42%-consumed quota, so the soft paywall
+   is actually on screen rather than a state you have to imagine. */
+const DEFAULT_PAYWALL: PlaygroundPaywall = {
+  entitlement: "api_calls",
+  threshold: 0.3,
+  label: "API usage this month",
+};
+
 /**
  * The soft paywall, mounted a tick after the rest of the preview.
  *
@@ -109,7 +140,7 @@ function PlaygroundProvider({ children }: { children: React.ReactNode }) {
  * focus move, and `Paywall` passes `preventScroll` so that move no longer drags the
  * page along with it. Nothing here has to put scroll back.
  */
-function DeferredPaywall() {
+function DeferredPaywall({ paywall }: { paywall: PlaygroundPaywall }) {
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => {
@@ -120,9 +151,12 @@ function DeferredPaywall() {
   if (!mounted) return null;
 
   return (
-    /* A low threshold against the fixture's 42%-consumed quota, so the soft paywall
-       is actually on screen rather than a state you have to imagine. */
-    <Paywall entitlement="api_calls" threshold={0.3} mode="soft">
+    <Paywall
+      entitlement={paywall.entitlement}
+      threshold={paywall.threshold}
+      mode="soft"
+      onUpgrade={paywall.withAction ? () => {} : undefined}
+    >
       {/*
        * Stand-in for the host's gated feature, and it has to have real size.
        *
@@ -135,7 +169,7 @@ function DeferredPaywall() {
        * in a longer locale, so the playground keeps showing every part you can restyle.
        */}
       <div className="flex min-h-80 flex-col gap-3 rounded-ktn-lg border border-ktn-border p-4">
-        <p className="text-sm font-medium">API usage this month</p>
+        <p className="text-sm font-medium">{paywall.label}</p>
         <div className="flex flex-1 items-end gap-2" aria-hidden="true">
           {[38, 62, 45, 80, 54, 71, 49, 66].map((height, index) => (
             <div
@@ -150,8 +184,19 @@ function DeferredPaywall() {
   );
 }
 
-function Surfaces({ surface }: { surface: Surface }) {
-  const show = (name: Exclude<Surface, "all">) => surface === "all" || surface === name;
+function Surfaces({
+  surface,
+  paywall,
+  pricingColumns,
+}: {
+  surface: Surface;
+  paywall: PlaygroundPaywall;
+  pricingColumns: PricingColumns;
+}) {
+  const show = (name: Exclude<Surface, "all" | "selling">) =>
+    surface === "all" ||
+    surface === name ||
+    (surface === "selling" && (name === "pricing" || name === "paywall"));
 
   return (
     <div className="flex w-full flex-col gap-6 bg-background p-4 text-foreground">
@@ -161,9 +206,13 @@ function Surfaces({ surface }: { surface: Surface }) {
         </div>
       )}
       {show("pricing") && (
-        <PricingTable numberOfColumns={2} showFeatureComparison={false} showAnnualToggle />
+        <PricingTable
+          numberOfColumns={pricingColumns}
+          showFeatureComparison={false}
+          showAnnualToggle
+        />
       )}
-      {show("paywall") && <DeferredPaywall />}
+      {show("paywall") && <DeferredPaywall paywall={paywall} />}
       {show("portal") && <CustomerPortal layout="vertical" />}
     </div>
   );
@@ -173,10 +222,14 @@ function PreviewPanel({
   mode,
   draft,
   surface,
+  paywall,
+  pricingColumns,
 }: {
   mode: "light" | "dark";
   draft: AppearanceDraft;
   surface: Surface;
+  paywall: PlaygroundPaywall;
+  pricingColumns: PricingColumns;
 }) {
   // The panels always show both modes — that is the point of the split — while
   // `draft.baseTheme` stays a property of the config being written, flagged below.
@@ -199,7 +252,7 @@ function PreviewPanel({
           is the themed preview, with its own root and the draft applied to it. */}
       <div className="ktnpg-panel-body">
         <KaitenStyleRoot appearance={appearance}>
-          <Surfaces surface={surface} />
+          <Surfaces paywall={paywall} pricingColumns={pricingColumns} surface={surface} />
         </KaitenStyleRoot>
       </div>
     </Card>
@@ -381,13 +434,32 @@ function ShadcnImport({
   );
 }
 
-export function ThemePlayground() {
-  const [draft, setDraft] = React.useState<AppearanceDraft>(EMPTY_DRAFT);
+export interface ThemePlaygroundProps {
+  /** The config the editor opens on. Default: nothing overridden. */
+  initialDraft?: AppearanceDraft;
+  /** The surface the previews open on. Default: everything. */
+  initialSurface?: Surface;
+  /** The licence and usage the previews draw. Default: the generic portal fixture. */
+  scenario?: KaitenFetchMockScenario;
+  /** The quota the paywall preview gates. Default: the generic fixture's API calls. */
+  paywall?: PlaygroundPaywall;
+  /** How many columns the pricing table preview takes. Default: 2. */
+  pricingColumns?: PricingColumns;
+}
+
+export function ThemePlayground({
+  initialDraft = EMPTY_DRAFT,
+  initialSurface = "all",
+  scenario = defaultScenario,
+  paywall = DEFAULT_PAYWALL,
+  pricingColumns = 2,
+}: ThemePlaygroundProps) {
+  const [draft, setDraft] = React.useState<AppearanceDraft>(initialDraft);
   // Which bucket the fields write to. `both` is the honest default: most tokens
   // — a brand colour, a radius, a typeface — mean the same thing in either mode,
   // and only surfaces usually need to differ.
   const [scope, setScope] = React.useState<VariableScope>("both");
-  const [surface, setSurface] = React.useState<Surface>("all");
+  const [surface, setSurface] = React.useState<Surface>(initialSurface);
   /** Which panel is on screen when there is only room for one. */
   const [preview, setPreview] = React.useState<"light" | "dark">("light");
   const [copied, setCopied] = React.useState(false);
@@ -649,10 +721,18 @@ export function ThemePlayground() {
             ))}
           </div>
 
-          <PlaygroundProvider>
+          <PlaygroundProvider scenario={scenario}>
             <div className="ktnpg-panels" data-preview={preview}>
-              <PreviewPanel draft={draft} mode="light" surface={surface} />
-              <PreviewPanel draft={draft} mode="dark" surface={surface} />
+              {(["light", "dark"] as const).map((mode) => (
+                <PreviewPanel
+                  draft={draft}
+                  key={mode}
+                  mode={mode}
+                  paywall={paywall}
+                  pricingColumns={pricingColumns}
+                  surface={surface}
+                />
+              ))}
             </div>
           </PlaygroundProvider>
 
