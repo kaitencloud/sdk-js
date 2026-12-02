@@ -4,6 +4,7 @@
 import * as React from "react";
 
 import {
+  CHECKOUT_RETURN_PARAM,
   CheckoutSessionClosedError,
   DueTodayChangedError,
   checkStartCheckoutInput,
@@ -23,6 +24,7 @@ import {
 
 import { useKaitenContext, useKaitenDataContext } from "../../providers/kaiten-provider.tsx";
 import { notifyHost } from "../../lib/host-callback.ts";
+import { isProduction } from "../../lib/production.ts";
 import { useTrackHook } from "../../telemetry/context.tsx";
 import { isPlausibleEmail } from "./checkout-selection.ts";
 import { anonymousCheckoutProblem, type AnonymousCheckoutProblem } from "./anonymous-refusals.ts";
@@ -48,6 +50,9 @@ import { useTurnstile, type TurnstileOptions, type TurnstileWidget } from "./use
  * - `confirming`: the checkout is being confirmed;
  * - `awaiting_payment_method`: the visitor was sent to the payment provider's page to save a payment
  *   method, and the checkout goes on when they are back;
+ * - `completing`: the payment method is saved and the confirm that was to complete the checkout was
+ *   refused, so Kaiten completes it by itself: the session is read until it settles. It cannot be
+ *   started over (`canReset` is `false`): a second checkout would charge the buyer twice;
  * - `awaiting_payment`: the payment method is saved and the first payment is being made: the
  *   session is read until it settles;
  * - `completed`: the customer, the instance and the subscription exist;
@@ -62,6 +67,7 @@ export type AnonymousCheckoutStep =
   | "review"
   | "confirming"
   | "awaiting_payment_method"
+  | "completing"
   | "awaiting_payment"
   | "completed"
   | "closed"
@@ -306,11 +312,19 @@ export interface UseAnonymousCheckoutResult {
    * Starts over, with what was chosen kept and a fresh Turnstile token to be had: from `review`, from
    * the payment provider's page, from a session that `closed`, or one that is `lost`. It closes the
    * popup the provider's page was opened in, so that a card saved there afterwards cannot complete
-   * the checkout that was given up. It does nothing while a call is in flight, while a payment is
-   * being made or once the checkout completed, since a second checkout for a buyer who paid creates a
-   * second customer.
+   * the checkout that was given up. It does nothing while a call is in flight, while Kaiten
+   * completes the checkout (`completing`), while a payment is being made or once the checkout
+   * completed, since a second checkout for a buyer who paid creates a second customer and charges
+   * them twice.
    */
   reset: () => void;
+  /**
+   * Whether {@link reset} starts over in this step. Offer the visitor to start again, or to change
+   * their choices, only when it is `true`: it is `false` while Kaiten completes the checkout by
+   * itself (`completing`), as it is while a call is in flight, a payment is made, or once the
+   * checkout completed.
+   */
+  canReset: boolean;
   /** The widget of the check the start needs: put `turnstile.ref` on the element it is drawn in. */
   turnstile: TurnstileWidget;
 }
@@ -345,6 +359,34 @@ const DEFAULT_POLL_INTERVAL_MS = 5_000;
 const DEFAULT_GIVE_UP_AFTER_MS = 10 * 60_000;
 
 const CLOSED: ReadonlySet<string> = new Set(["COMPLETED", "ABANDONED", "EXPIRED"]);
+
+/** The steps {@link UseAnonymousCheckoutResult.reset} starts over from. */
+const RESETTABLE: ReadonlySet<AnonymousCheckoutStep> = new Set([
+  "review",
+  "awaiting_payment_method",
+  "closed",
+  "lost",
+]);
+
+/** The problem of a checkout Kaiten completes by itself, once the hook stopped waiting for it. */
+const COMPLETION_PENDING: AnonymousCheckoutProblem = { kind: "completion_pending" };
+
+/**
+ * Names the session in the address, as the provider's page does when it sends the visitor back, so
+ * that a reload finds the checkout Kaiten is completing rather than a form to start another. A page
+ * the provider sent back has it already; the page that opened the provider's in a popup has not.
+ */
+function markCheckoutReturn(sessionId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(CHECKOUT_RETURN_PARAM) === sessionId) return;
+    url.searchParams.set(CHECKOUT_RETURN_PARAM, sessionId);
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    // An address that cannot be changed leaves the wait to this page: a reload would lose it.
+  }
+}
 
 export function emptyAnonymousSelection(
   initial: Partial<AnonymousCheckoutSelection> = {},
@@ -457,6 +499,14 @@ const asError = (thrown: unknown): Error =>
  * and then the session is read until the payment settles. Mount the hook on the page they come back
  * to: `returnUrl` is this page by default. A free plan, and a trial that needs no payment method,
  * complete at the first `confirm()`.
+ *
+ * A confirm that is refused once the payment method was saved does not send the visitor back: the
+ * hook reads the session, and one Kaiten says has the payment method (`paymentMethodSaved`) is
+ * completed by Kaiten itself, which retries the completion. The step is then `completing`, the
+ * session is read on the payment's schedule until it settles, and nothing starts the checkout over
+ * (`canReset` is `false`): a second one would charge the buyer twice. A page reloaded meanwhile
+ * finds it again from the address, which names the session. A Kaiten that does not say whether the
+ * payment method is saved leaves the refusal as it was.
  *
  * The session's token stays in the client, in memory and in the tab's `sessionStorage`, and is
  * never in a URL. A page that comes back without it is `lost`: the checkout may have been paid for
@@ -588,7 +638,23 @@ export function useAnonymousCheckout(
       setSettlement("idle");
       return;
     }
-    // Open, or a status a later Kaiten adds: the payment is still being made, and the session is read on.
+    // Open with the payment method saved: Kaiten completes it by itself, and it is read on.
+    if (session.status === "OPEN" && session.paymentMethodSaved === true) {
+      setFlow((previous) => ({
+        ...previous,
+        step: "completing",
+        sessionId: session.sessionId,
+        quote: quoteOf(session, previous.quote?.email ?? ""),
+        changed: null,
+        setup: null,
+        setupIncomplete: false,
+        session,
+        error: null,
+      }));
+      return;
+    }
+    // Waiting for its payment, or a status a later Kaiten adds: the payment is still being made,
+    // and the session is read on.
     setFlow((previous) => ({
       ...previous,
       step: "awaiting_payment",
@@ -653,6 +719,22 @@ export function useAnonymousCheckout(
           } catch (readFailure) {
             return refuse(readFailure, null, back);
           }
+        }
+        // Any other refusal: the session says whether Kaiten went on without this answer. A
+        // confirm that verified the payment method records it before it tries the completion, and
+        // a completion that fails then is retried by Kaiten itself: that checkout is paid for, or
+        // will be. A refusal that never reached the session (a token refused, a wait asked for)
+        // has nothing to read.
+        if (problem?.kind !== "session_lost" && problem?.kind !== "rate_limited") {
+          const session = await current.getCheckoutSession(sessionId).catch(() => null);
+          const movedOn = session !== null && session.status !== "OPEN";
+          if (session !== null && (movedOn || session.paymentMethodSaved === true)) {
+            settle(session);
+            if (session.status === "OPEN") markCheckoutReturn(sessionId);
+            else clearCheckoutReturn();
+            return;
+          }
+          // Still open with nothing saved, or a Kaiten that does not say: the refusal stands.
         }
       }
       if (problem?.kind === "session_lost") {
@@ -936,7 +1018,11 @@ export function useAnonymousCheckout(
 
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const giveUpAfterMs = options.giveUpAfterMs ?? DEFAULT_GIVE_UP_AFTER_MS;
-  const waitingOn = flow.step === "awaiting_payment" ? flow.sessionId : null;
+  // The completion, then the payment, are each waited on with a schedule of their own.
+  const waitingOn =
+    flow.sessionId !== null && (flow.step === "completing" || flow.step === "awaiting_payment")
+      ? `${flow.step}:${flow.sessionId}`
+      : null;
   const reading = React.useRef(false);
 
   /** One read of the session being waited on. Resolves to whether the wait is over. */
@@ -947,6 +1033,8 @@ export function useAnonymousCheckout(
     try {
       const session = await api.getCheckoutSession(current.sessionId);
       settle(session);
+      // Kaiten finished the completion: the address stops naming the session, as after a confirm.
+      if (current.step === "completing" && session.status !== "OPEN") clearCheckoutReturn();
       return CLOSED.has(session.status);
     } catch (thrown) {
       const problem = anonymousCheckoutProblem(thrown);
@@ -1002,8 +1090,17 @@ export function useAnonymousCheckout(
 
   const reset = React.useCallback(() => {
     const { flow: current, client: api } = latest.current;
-    const resettable: Flow["step"][] = ["review", "awaiting_payment_method", "closed", "lost"];
-    if (!resettable.includes(current.step)) return;
+    if (current.step === "completing") {
+      if (!isProduction()) {
+        console.warn(
+          "[@kaitencloud/react] useAnonymousCheckout: reset() does nothing while the checkout is completing. " +
+            "Kaiten holds the buyer's payment method and completes the checkout by itself, so another one would charge them twice. " +
+            "Offer to start over only when canReset is true.",
+        );
+      }
+      return;
+    }
+    if (!RESETTABLE.has(current.step)) return;
     // A session the visitor leaves is not read again: it is abandoned on the server's schedule.
     if (api !== null && current.sessionId !== null && current.step !== "lost") {
       api.forgetCheckoutSession(current.sessionId);
@@ -1032,10 +1129,16 @@ export function useAnonymousCheckout(
           settlement,
         }
       : null;
-  // Only the start and a preview are made while choosing: a refusal there names no session.
-  const problem = flow.setupIncomplete
-    ? null
-    : anonymousCheckoutProblem(flow.error, flow.step === "selecting" ? "start" : "session");
+  // Only the start and a preview are made while choosing: a refusal there names no session. A
+  // checkout Kaiten completes is refused nothing: it has a problem once the wait for it gave up.
+  const problem =
+    flow.step === "completing"
+      ? settlement === "gave_up"
+        ? COMPLETION_PENDING
+        : null
+      : flow.setupIncomplete
+        ? null
+        : anonymousCheckoutProblem(flow.error, flow.step === "selecting" ? "start" : "session");
   const previewKey = JSON.stringify(requestOf(selection));
   const previewed = previewState?.key === previewKey ? previewState.data : null;
 
@@ -1070,6 +1173,7 @@ export function useAnonymousCheckout(
     problem,
     error: flow.error,
     reset,
+    canReset: RESETTABLE.has(flow.step),
     turnstile: {
       siteKey: turnstile.siteKey,
       ref: turnstile.ref,

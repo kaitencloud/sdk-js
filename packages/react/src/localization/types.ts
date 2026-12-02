@@ -240,6 +240,19 @@ export interface KaitenAnonymousCheckoutWords {
   sessionClosed: string;
   dueTodayChanged: string;
   network: string;
+  /**
+   * Said while Kaiten completes a checkout whose payment method is saved, by itself, after the
+   * confirm that was to complete it was refused (the step `completing`). Optional, as the two that
+   * follow are: a pack without them says the English of `@kaitencloud/react-ui`.
+   */
+  completing?: string;
+  /** Said under `completing` while it is waited on: keep the page, and start no other checkout. */
+  completingAdvice?: string;
+  /**
+   * Said once the wait for that completion gave up (the problem `completion_pending`): it may
+   * already be paid, and the buyer contacts the vendor before starting another checkout.
+   */
+  completionPending?: string;
 }
 
 /**

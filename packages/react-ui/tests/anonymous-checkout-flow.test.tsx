@@ -32,6 +32,7 @@ import {
   type StoryAnonymousOptions,
 } from "../.storybook/anonymous-checkout-mock.tsx";
 import { installTurnstileDouble, TURNSTILE_TEST_KEYS } from "../.storybook/turnstile-double.ts";
+import { FAKE_TIMERS, settle } from "./support/checkout.tsx";
 import {
   AnonymousCheckoutFlow,
   formatKaitenDate,
@@ -78,6 +79,7 @@ async function fillIn(address = EMAIL) {
 function plainProvider(
   client: ReturnType<typeof createMockKaitenAnonymousCheckoutClient>,
   appearance?: React.ComponentProps<typeof KaitenStyleRoot>["appearance"],
+  locale?: Parameters<typeof KaitenProvider>[0]["locale"],
 ) {
   const catalog: KaitenCatalog = {
     plans: [growth, starter],
@@ -89,7 +91,12 @@ function plainProvider(
     },
   };
   return (ui: React.ReactNode) => (
-    <KaitenProvider mode="static" catalog={catalog} anonymousCheckoutClient={client}>
+    <KaitenProvider
+      mode="static"
+      catalog={catalog}
+      anonymousCheckoutClient={client}
+      locale={locale}
+    >
       <KaitenStyleRoot appearance={appearance}>{ui}</KaitenStyleRoot>
     </KaitenProvider>
   );
@@ -864,6 +871,90 @@ describe("coming back from the payment provider", () => {
     expect(client.calls.map((call) => call.method)).toEqual(["confirmCheckout"]);
     expect(new CheckoutTokenMissingError("x")).toBeInstanceOf(Error);
     uninstall();
+  });
+});
+
+describe("a checkout Kaiten completes by itself", () => {
+  let uninstall: () => void = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    uninstall = installTurnstileDouble();
+  });
+  afterEach(() => {
+    uninstall();
+    vi.useRealTimers();
+  });
+
+  const COMPLETING =
+    "Your payment method is saved. We're finishing your order, which can take a few minutes.";
+  const ADVICE = "Keep this page open, and don't start another checkout.";
+
+  /** The page the provider sends the visitor back to, the card saved and the completion failed. */
+  async function backToFailedCompletion(
+    props: AnonymousCheckoutFlowProps = { plan: growth },
+    locale?: Parameters<typeof KaitenProvider>[0]["locale"],
+  ) {
+    const client = createMockKaitenAnonymousCheckoutClient();
+    const started = await client.startCheckout({
+      turnstileToken: "t",
+      priceId: "price_growth_monthly",
+      email: EMAIL,
+      returnUrl: "https://shop.example.test/welcome",
+    });
+    await client.confirmCheckout(started.sessionId);
+    client.completeSetup(started.sessionId);
+    client.failCompletion(
+      started.sessionId,
+      new KaitenError({ title: "refused", status: 422, code: "ConfirmCheckoutSession.Unexpected" }),
+    );
+    window.history.replaceState(null, "", `/welcome?kaiten_checkout_session=${started.sessionId}`);
+    render(plainProvider(client, undefined, locale)(<AnonymousCheckoutFlow {...props} />));
+    await settle(300);
+    return { client, sessionId: started.sessionId };
+  }
+
+  test("says the order is being finished, and offers no way out and no new start", async () => {
+    const onCancel = vi.fn();
+    await backToFailedCompletion({ plan: growth, onCancel });
+
+    const said = screen.getByText(COMPLETING);
+    expect(said.getAttribute("role")).toBe("status");
+    expect(document.activeElement).toBe(said);
+    expect(screen.getByText(ADVICE).getAttribute("aria-busy")).toBe("true");
+    for (const name of ["Cancel", "Start again", "Start a new checkout", "Change my choices"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByLabelText("Email")).toBeNull();
+  });
+
+  test("says the order may already be paid once the wait gives up, and still offers no new start", async () => {
+    await backToFailedCompletion();
+    await settle(10 * 60_000 + 5_000);
+
+    const pending = screen.getByText(/It may already be paid: contact us before you start another/);
+    expect(pending.getAttribute("data-tone")).toBe("warning");
+    expect(screen.getByText(COMPLETING)).toBeTruthy();
+    expect(screen.queryByText(ADVICE)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
+  });
+
+  test("goes on to the payment, then to the end, once Kaiten completed it", async () => {
+    const { client, sessionId } = await backToFailedCompletion();
+    client.retryCompletion(sessionId);
+    await settle(5_000);
+    expect(screen.getByText("Your plan starts once your payment is confirmed.")).toBeTruthy();
+    expect(screen.queryByText(COMPLETING)).toBeNull();
+
+    client.settlePayment(sessionId);
+    await settle(5_000);
+    expect(screen.getByText("You're subscribed")).toBeTruthy();
+  });
+
+  test("is worded in the language of the page", async () => {
+    await backToFailedCompletion({ plan: growth }, fr);
+    expect(screen.getByText(fr.anonymousCheckout!.completing!)).toBeTruthy();
+    expect(screen.getByText(fr.anonymousCheckout!.completingAdvice!)).toBeTruthy();
   });
 });
 

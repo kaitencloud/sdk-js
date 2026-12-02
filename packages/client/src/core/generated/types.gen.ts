@@ -1288,6 +1288,10 @@ export type CheckoutSession = {
   instanceSlug: string | null;
   licenseSlug: string;
   payment: CheckoutPayment | null;
+  /**
+   * True once the buyer's payment method is saved with the provider. A session that is OPEN with this true is being completed by Kaiten and must not be replaced by another checkout.
+   */
+  paymentMethodSaved: boolean;
   priceId: string;
   requiresPaymentMethod: boolean;
   sessionId: string;

@@ -2275,6 +2275,9 @@ components:
             - enum:
                 - null
               type: "null"
+        paymentMethodSaved:
+          description: True once the buyer's payment method is saved with the provider. A session that is OPEN with this true is being completed by Kaiten and must not be replaced by another checkout.
+          type: boolean
         priceId:
           type: string
         requiresPaymentMethod:
@@ -2313,6 +2316,7 @@ components:
         - trialEndsAt
         - trialRefusedReason
         - requiresPaymentMethod
+        - paymentMethodSaved
         - expiresAt
         - customerSlug
         - instanceSlug
@@ -18839,7 +18843,7 @@ info:
     name: Kaiten Team
   description: A RESTFul API for managing Kaiten features.
   title: Kaiten API
-  version: 4.4.0
+  version: 1.0.0
 openapi: 3.1.0
 paths:
   /addon-families:

@@ -399,6 +399,12 @@ function AnonymousCheckoutView({
     return frame(<PaymentWait checkout={checkout} unstyled={unstyled} onCancel={onCancel} />);
   }
 
+  // Kaiten holds the payment method and completes the checkout by itself. Nothing is offered: a way
+  // out or a new start would let the visitor buy a second time what is being bought.
+  if (step === "completing") {
+    return frame(<CompletionWait checkout={checkout} unstyled={unstyled} words={words} />);
+  }
+
   // The visitor is on the payment provider's page: in the popup beside this one, or they were sent
   // away and have come back to it.
   if (step === "awaiting_payment_method" || (step === "confirming" && checkout.setup !== null)) {
@@ -479,6 +485,11 @@ function AnonymousCheckoutView({
 
   // ---- Choosing -------------------------------------------------------------------
 
+  // A step a later `@kaitencloud/react` adds is a checkout in progress (STABILITY.md, "Unions that
+  // grow"): it is waited on, and never drawn as the form that would start another one.
+  if (step !== "selecting" && step !== "starting") {
+    return <Waiting unstyled={unstyled} frame={frame} />;
+  }
   if (!plan) return null;
   // Sold by contact, with or without a price on the page: say so and offer the way to ask. A plan
   // that has no price to buy and no way to ask is the one that cannot be bought online.
@@ -768,7 +779,7 @@ function Waiting({
 
 /** What each refusal says. A kind a later `@kaitencloud/react` adds is the generic error, as `other` is. */
 function useProblemText(
-  words: KaitenAnonymousCheckoutWords,
+  words: Required<KaitenAnonymousCheckoutWords>,
 ): (problem: AnonymousCheckoutProblem | null) => string {
   const checkoutWords = useCheckoutWords();
   return React.useCallback(
@@ -805,6 +816,8 @@ function useProblemText(
           return words.lost;
         case "due_today_changed":
           return words.dueTodayChanged;
+        case "completion_pending":
+          return words.completionPending;
         case "network":
           return words.network;
         default:
@@ -1167,6 +1180,32 @@ function ReviewActions({
         </Action>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A checkout Kaiten completes by itself, its payment method saved: what is happening, and, once the
+ * wait gave up, that it may already be paid. No action: a new start would charge the visitor twice.
+ */
+function CompletionWait({
+  checkout,
+  unstyled,
+  words,
+}: {
+  checkout: UseAnonymousCheckoutResult;
+  unstyled: boolean;
+  words: Required<KaitenAnonymousCheckoutWords>;
+}) {
+  const pending = checkout.problem?.kind === "completion_pending";
+  return (
+    <>
+      <Message unstyled={unstyled} tone="info" text={words.completing} focusKey="step" />
+      {pending ? (
+        <Message unstyled={unstyled} tone="warning" text={words.completionPending} />
+      ) : (
+        <Message unstyled={unstyled} tone="muted" text={words.completingAdvice} busy />
+      )}
+    </>
   );
 }
 

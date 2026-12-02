@@ -1462,6 +1462,272 @@ test("a page loaded back after the setup, where the amount changed, reads the se
 });
 
 // ---------------------------------------------------------------------------
+// A checkout Kaiten completes by itself
+// ---------------------------------------------------------------------------
+
+/** A refusal of the confirm the hook has no name for, as a provider refusing Kaiten makes it. */
+const completionRefused = () =>
+  new KaitenError({ title: "refused", status: 422, code: "ConfirmCheckoutSession.Unexpected" });
+
+/** The double as a Kaiten that does not serve `paymentMethodSaved` answers. */
+function withoutPaymentMethodSaved(
+  client: MockKaitenAnonymousCheckoutClient,
+): MockKaitenAnonymousCheckoutClient {
+  const older = (session: CheckoutSession): CheckoutSession => {
+    const { paymentMethodSaved: _, ...rest } = session;
+    return rest;
+  };
+  return {
+    ...client,
+    async getCheckoutSession(sessionId) {
+      return older(await client.getCheckoutSession(sessionId));
+    },
+    async confirmCheckout(sessionId) {
+      const confirmation = await client.confirmCheckout(sessionId);
+      return { ...confirmation, session: older(confirmation.session) };
+    },
+  };
+}
+
+/**
+ * A paid checkout whose payment method the visitor saved in the popup, and whose completion fails:
+ * the confirm made when they are back is refused, after Kaiten recorded the payment method.
+ */
+async function refusedOnceSaved(
+  client: MockKaitenAnonymousCheckoutClient,
+  options: UseAnonymousCheckoutOptions = {},
+  server: MockKaitenAnonymousCheckoutClient = client,
+) {
+  popupOpens();
+  const probe = await mount(client, options);
+  await started(probe);
+  await act(async () => {
+    await probe.now.confirm();
+  });
+  await flush();
+  server.completeSetup("chk_mock_1");
+  server.failCompletion("chk_mock_1", completionRefused());
+  await act(async () => {
+    await probe.now.resume();
+  });
+  await flush();
+  return probe;
+}
+
+test("a confirm refused once the payment method is saved leaves the checkout to Kaiten, and it is read until it completes", async () => {
+  const client = doubleOf();
+  const onSubscribed = vi.fn();
+  const probe = await refusedOnceSaved(client, { onSubscribed });
+
+  expect(probe.now.step).toBe("completing");
+  expect(probe.now.problem).toBeNull();
+  expect(probe.now.error).toBeNull();
+  expect(probe.now.canReset).toBe(false);
+  expect(probe.now.setup).toBeNull();
+  expect(probe.now.payment).toBeNull();
+  expect(probe.now.session).toMatchObject({ status: "OPEN", paymentMethodSaved: true });
+  expect(probe.now.quote).toMatchObject({ sessionId: "chk_mock_1", dueToday: { total: 7900 } });
+
+  // Read on the schedule of a payment, and still Kaiten's while it has not completed it.
+  const reads = callsTo(client, "getCheckoutSession").length;
+  await settle(5_000);
+  expect(callsTo(client, "getCheckoutSession").length).toBeGreaterThan(reads);
+  expect(probe.now.step).toBe("completing");
+  expect(callsTo(client, "confirmCheckout")).toHaveLength(2);
+
+  // Kaiten's own retry completes it: the first payment is made, then the checkout completes.
+  client.retryCompletion("chk_mock_1");
+  await settle(5_000);
+  expect(probe.now.step).toBe("awaiting_payment");
+  expect(probe.now.payment?.settlement).toBe("polling");
+  client.settlePayment("chk_mock_1");
+  await settle(5_000);
+  expect(probe.now.step).toBe("completed");
+  expect(onSubscribed).toHaveBeenCalledTimes(1);
+  expect(callsTo(client, "startCheckout")).toHaveLength(1);
+});
+
+test("a completion Kaiten has not finished when the wait gives up is pending: it may be paid, and nothing starts over", async () => {
+  const client = doubleOf();
+  const probe = await refusedOnceSaved(client, { pollIntervalMs: 1_000, giveUpAfterMs: 5_000 });
+  await settle(6_000);
+
+  expect(probe.now.step).toBe("completing");
+  expect(probe.now.problem).toEqual({ kind: "completion_pending" });
+  expect(probe.now.error).toBeNull();
+  expect(probe.now.canReset).toBe(false);
+  const given = callsTo(client, "getCheckoutSession").length;
+  await settle(10_000);
+  expect(callsTo(client, "getCheckoutSession")).toHaveLength(given);
+
+  // The visitor comes back to the window once Kaiten finished it: read again, and it goes on.
+  client.retryCompletion("chk_mock_1");
+  act(() => void window.dispatchEvent(new Event("focus")));
+  await settle(0);
+  expect(probe.now.step).toBe("awaiting_payment");
+  expect(probe.now.problem).toBeNull();
+  expect(probe.now.payment?.settlement).toBe("polling");
+});
+
+test("starting over does nothing while Kaiten completes the checkout, and says so in development", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const client = doubleOf();
+  const probe = await refusedOnceSaved(client);
+
+  act(() => probe.now.reset());
+  await flush();
+
+  expect(probe.now.step).toBe("completing");
+  expect(client.holdsCheckoutSession("chk_mock_1")).toBe(true);
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining("reset() does nothing while the checkout is completing"),
+  );
+});
+
+test("canReset says where starting over is possible", async () => {
+  const client = doubleOf();
+  popupOpens();
+  const probe = await mount(client);
+  expect(probe.now.canReset).toBe(false);
+  await started(probe);
+  expect(probe.now.step).toBe("review");
+  expect(probe.now.canReset).toBe(true);
+  await act(async () => {
+    await probe.now.confirm();
+  });
+  await flush();
+  expect(probe.now.step).toBe("awaiting_payment_method");
+  expect(probe.now.canReset).toBe(true);
+  client.completeSetup("chk_mock_1");
+  await act(async () => {
+    await probe.now.resume();
+  });
+  await flush();
+  expect(probe.now.step).toBe("awaiting_payment");
+  expect(probe.now.canReset).toBe(false);
+});
+
+test("the page that opened the popup names the session in its address, and a reload finds the checkout Kaiten completes", async () => {
+  const client = doubleOf();
+  const first = await refusedOnceSaved(client);
+  expect(first.now.step).toBe("completing");
+  expect(window.location.search).toBe("?plan=growth&kaiten_checkout_session=chk_mock_1");
+  first.unmount();
+  cleanup();
+
+  // Reloaded: the confirm is refused again, the session read again, and nothing can start over.
+  const again = await mount(client);
+  await settle(300);
+  expect(again.now.step).toBe("completing");
+  expect(again.now.canReset).toBe(false);
+  expect(callsTo(client, "startCheckout")).toHaveLength(1);
+
+  // Kaiten completes it, and the address stops naming the session.
+  client.retryCompletion("chk_mock_1");
+  client.settlePayment("chk_mock_1");
+  await settle(5_000);
+  expect(again.now.step).toBe("completed");
+  expect(window.location.search).toBe("?plan=growth");
+});
+
+test("a page loaded back from the provider, whose completion fails, is completing, and stays so when reloaded", async () => {
+  popupBlocked();
+  const client = doubleOf();
+  const first = await mount(client, { navigate: vi.fn() });
+  await started(first);
+  await act(async () => {
+    await first.now.confirm();
+  });
+  await flush();
+  first.unmount();
+  cleanup();
+
+  client.completeSetup("chk_mock_1");
+  client.failCompletion("chk_mock_1", completionRefused());
+  at("/pricing?kaiten_checkout_session=chk_mock_1");
+  const back = await mount(client);
+  await settle(300);
+  expect(back.now.step).toBe("completing");
+  expect(back.now.quote).toMatchObject({ sessionId: "chk_mock_1", dueToday: { total: 7900 } });
+  // The address keeps naming the session: a reload is how the page finds it again.
+  expect(window.location.search).toBe("?kaiten_checkout_session=chk_mock_1");
+  back.unmount();
+  cleanup();
+
+  const again = await mount(client);
+  await settle(300);
+  expect(again.now.step).toBe("completing");
+  client.retryCompletion("chk_mock_1");
+  await settle(5_000);
+  expect(again.now.step).toBe("awaiting_payment");
+  expect(window.location.search).toBe("");
+});
+
+test("a Kaiten that does not say whether the payment method is saved leaves the refusal as it was", async () => {
+  const client = doubleOf();
+  const probe = await refusedOnceSaved(withoutPaymentMethodSaved(client), {}, client);
+
+  expect(probe.now.step).toBe("awaiting_payment_method");
+  expect(probe.now.problem).toEqual({ kind: "other" });
+  expect(probe.now.error).toBeInstanceOf(KaitenError);
+  expect(probe.now.canReset).toBe(true);
+  // The session was read, and said nothing: the address is left alone.
+  expect(callsTo(client, "getCheckoutSession")).toHaveLength(1);
+  expect(window.location.search).toBe("?plan=growth");
+});
+
+test("a confirm refused before any payment method was saved is the refusal it was", async () => {
+  const client = createMockKaitenAnonymousCheckoutClient({
+    fail: {
+      confirmCheckout: new KaitenError({
+        title: "quota",
+        status: 409,
+        code: "ConfirmCheckoutSession.EntitlementLimitReached",
+      }),
+    },
+  });
+  const probe = await mount(client);
+  await started(probe, STARTER);
+  await act(async () => {
+    await probe.now.confirm();
+  });
+  await flush();
+
+  expect(probe.now.step).toBe("review");
+  expect(probe.now.problem).toEqual({ kind: "quota_reached" });
+  expect(probe.now.canReset).toBe(true);
+  expect(callsTo(client, "getCheckoutSession")).toHaveLength(1);
+});
+
+test("a confirm that fails after the session went on without it goes on with the session", async () => {
+  popupBlocked();
+  const client = createMockKaitenAnonymousCheckoutClient({
+    fail: {
+      confirmCheckout: (call) =>
+        call === 3 ? new KaitenError({ title: "Bad Gateway", status: 502 }) : undefined,
+    },
+  });
+  const first = await mount(client, { navigate: vi.fn() });
+  await started(first);
+  await act(async () => {
+    await first.now.confirm();
+  });
+  await flush();
+  first.unmount();
+  cleanup();
+  // The visitor saved the card, and the session went on before the page they come back to asked.
+  client.completeSetup("chk_mock_1");
+  await client.confirmCheckout("chk_mock_1");
+
+  at("/pricing?kaiten_checkout_session=chk_mock_1");
+  const back = await mount(client);
+  await settle(300);
+  expect(back.now.step).toBe("awaiting_payment");
+  expect(back.now.problem).toBeNull();
+  expect(window.location.search).toBe("");
+});
+
+// ---------------------------------------------------------------------------
 // What the hook keeps, and tells once
 // ---------------------------------------------------------------------------
 
