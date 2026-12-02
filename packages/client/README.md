@@ -296,11 +296,27 @@ if (back) {
     } else if (error instanceof KaitenNetworkError) {
       showRetry(); // the address still names the session: confirm again, or read it. Never start over.
     } else {
-      throw error;
+      // Refused for another reason: the session says whether Kaiten went on without this answer.
+      const session = await checkout.getCheckoutSession(back.sessionId);
+      if (session.status === "OPEN" && session.paymentMethodSaved === true) {
+        showCompleting(session); // Kaiten completes it by itself: read it until it closes.
+      } else {
+        throw error;
+      }
     }
   }
 }
 ```
+
+**A confirm can be refused once the payment method is saved.** The confirm that finds the
+hosted page done records the payment method (`session.paymentMethodSaved` becomes `true`) before
+it creates the customer, the instance and the subscription. If that completion fails (the payment
+provider refuses Kaiten's call, say), the confirm is refused and the session stays `OPEN`, and Kaiten
+retries the completion by itself. A session that is `OPEN` with `paymentMethodSaved: true` is such a
+checkout: read it until it closes, and never start another checkout for that buyer, who would be
+charged for both. Before a confirm has asked the provider, the session reads `false` even if the
+visitor has already saved a card: read it after a refused confirm, not instead of the confirm. A
+Kaiten that does not serve the member leaves it out of the session.
 
 | Call                        | Route                                                | Credential            |
 | --------------------------- | ---------------------------------------------------- | --------------------- |
@@ -776,6 +792,11 @@ closed session until `forgetCheckoutSession`, after which every call on it rejec
 - `consumeTrial(id)`: another checkout used up the trial. At the next confirm before the payment
   method is saved the session loses its trial and the confirm asks for a card with the new amount;
   after it, the confirm rejects with a `DueTodayChangedError`.
+- `failCompletion(id, error?)`: the completion fails once the payment method is saved. Each confirm
+  that finds the setup done rejects with `error` (a 500 `KaitenError` by default), and the session
+  stays `OPEN` with `paymentMethodSaved: true`; `retryCompletion(id)` plays Kaiten's own retry,
+  which completes it, or makes it wait for its first payment. A session reads `paymentMethodSaved`
+  from the confirm that finds the setup done, as Kaiten's does.
 - `fail: { startCheckout, getCheckoutSession, confirmCheckout }`: an `Error`, or `(call) => Error | void`,
   to fail one method, or one call of it: the Turnstile token refused once, then accepted.
 

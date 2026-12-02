@@ -25,6 +25,8 @@ const SCRIPTS = [
   "requireAction",
   "expire",
   "consumeTrial",
+  "failCompletion",
+  "retryCompletion",
 ];
 
 /** A start, with members overridden: the ones a test sets may be ones the compiler refuses. */
@@ -110,6 +112,72 @@ describe("the anonymous checkout double", () => {
     expect(
       await checkout.confirmCheckout(sessionId).catch((error: unknown) => error),
     ).toBeInstanceOf(CheckoutSessionClosedError);
+  });
+
+  test("says the payment method is saved from the confirm that finds the setup done, as Kaiten does", async () => {
+    const checkout = createMockKaitenAnonymousCheckoutClient();
+    const sessionId = await opened(checkout, input("growth-v1"));
+    expect((await checkout.getCheckoutSession(sessionId)).paymentMethodSaved).toBe(false);
+    await checkout.confirmCheckout(sessionId);
+
+    // Saved on the provider's page, and not known to Kaiten until a confirm asks.
+    checkout.completeSetup(sessionId);
+    expect((await checkout.getCheckoutSession(sessionId)).paymentMethodSaved).toBe(false);
+    const confirmed = await checkout.confirmCheckout(sessionId);
+    expect(confirmed.session).toMatchObject({
+      status: "AWAITING_PAYMENT",
+      paymentMethodSaved: true,
+    });
+
+    const free = await opened(checkout, input("starter-v1"));
+    expect((await checkout.confirmCheckout(free)).session.paymentMethodSaved).toBe(false);
+  });
+
+  test("a completion that fails once the payment method is saved leaves the session open, for Kaiten to finish", async () => {
+    const checkout = createMockKaitenAnonymousCheckoutClient();
+    const sessionId = await opened(checkout, input("growth-v1"));
+    await checkout.confirmCheckout(sessionId);
+    const refusal = new KaitenError({
+      title: "refused",
+      status: 422,
+      code: "ConfirmCheckoutSession.Whatever",
+    });
+    checkout.failCompletion(sessionId, refusal);
+
+    // Before the setup is done, the confirm still asks for the payment method.
+    expect((await checkout.confirmCheckout(sessionId)).status).toBe("requires_payment_method");
+    checkout.completeSetup(sessionId);
+    expect(
+      await checkout.confirmCheckout(sessionId).catch((error: unknown) => error),
+    ).toBe(refusal);
+    expect(await checkout.getCheckoutSession(sessionId)).toMatchObject({
+      status: "OPEN",
+      paymentMethodSaved: true,
+      customerSlug: null,
+    });
+
+    checkout.retryCompletion(sessionId);
+    expect(await checkout.getCheckoutSession(sessionId)).toMatchObject({
+      status: "AWAITING_PAYMENT",
+      payment: { status: "processing" },
+    });
+    expect(() => checkout.retryCompletion(sessionId)).toThrow(/no completion to retry/);
+    checkout.settlePayment(sessionId);
+    expect((await checkout.getCheckoutSession(sessionId)).status).toBe("COMPLETED");
+  });
+
+  test("a completion fails with a 500 unless the test says otherwise, and only for a session that asks for a payment method", async () => {
+    const checkout = createMockKaitenAnonymousCheckoutClient();
+    const sessionId = await opened(checkout, input("growth-v1"));
+    checkout.failCompletion(sessionId);
+    await checkout.confirmCheckout(sessionId);
+    checkout.completeSetup(sessionId);
+    const refused = await checkout.confirmCheckout(sessionId).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(KaitenError);
+    expect((refused as KaitenError).status).toBe(500);
+
+    const free = await opened(checkout, input("starter-v1"));
+    expect(() => checkout.failCompletion(free)).toThrow(/asks for a payment method/);
   });
 
   test("a trial with no card completes at once, and the same e-mail is refused a second one", async () => {
