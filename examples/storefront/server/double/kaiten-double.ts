@@ -2462,6 +2462,7 @@ export function createKaitenDouble(options: KaitenDoubleOptions): KaitenDouble {
       trialEndsAt,
       trialRefusedReason,
       requiresPaymentMethod,
+      paymentMethodSaved: false,
       returnUrl: draft.returnUrl!,
       createdAt: iso(now),
       expiresAt: iso(now + SESSION_LIFETIME_MS),
@@ -2602,6 +2603,8 @@ export function createKaitenDouble(options: KaitenDoubleOptions): KaitenDouble {
         expiresAt: iso(Date.now() + 3_600_000),
       });
     }
+    // The setup is done: Kaiten records the payment method as saved before it tries the completion.
+    if (setup?.saved) stored.paymentMethodSaved = true;
     return complete(stored, setup, origin);
   }
 

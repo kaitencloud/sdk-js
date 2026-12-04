@@ -557,6 +557,18 @@ function Signup({ licensePriceId }: { licensePriceId: string }) {
 - **A page that comes back without the token is `lost`.** Another browser, cleared storage, or a window of
   more than 24 hours: the checkout may have been paid for and completed. The hook never starts
   another by itself; the visitor decides (`reset()`).
+- **A checkout Kaiten completes by itself is `completing`.** A confirm refused once the payment
+  method is saved (the payment provider refused Kaiten's call, say) leaves the session open, and
+  Kaiten retries the completion itself. The hook reads the session after such a refusal: one that
+  is `OPEN` with `paymentMethodSaved` is `completing`, read on the schedule of a payment
+  (`pollIntervalMs`, `giveUpAfterMs`) until it settles, and goes on to `awaiting_payment` or
+  `completed` as it does. Nothing starts it over: `reset()` does nothing (and says so on the console
+  in development), and `canReset` is `false`, as it is wherever `reset()` does nothing. Offer to
+  start over only when `canReset` is `true`: a second checkout would charge the buyer twice. Once the
+  wait gives up, `problem` is `completion_pending`: it may already be paid, and the buyer contacts
+  the vendor before starting another; the session is read again when the window takes focus. The
+  address names the session meanwhile, so a reload finds the checkout again. A Kaiten that does not
+  serve `paymentMethodSaved` leaves the refusal as it was, on the step the confirm was made from.
 - **The company names the customer.** The start sends `selection.company` (`setCompany`), trimmed, as
   the `customerName` the new customer and its instance are named after; with no company, the
   buyer's `selection.name` (`setName`); with neither, nothing, and Kaiten names both after the e-mail.
@@ -569,7 +581,8 @@ function Signup({ licensePriceId }: { licensePriceId: string }) {
 - **Refusals have names.** `problem` classifies what the last attempt was refused with:
   `turnstile_failed`, `turnstile_unavailable` and `rate_limited` with their wait, `not_self_serve`,
   `plan_not_available`, `not_payable_online`, `addon_refused`, `voucher_invalid`, `invalid_email`,
-  `quota_reached`, `session_closed`, `session_lost`, `due_today_changed`, `network`, `unavailable`,
+  `quota_reached`, `session_closed`, `session_lost`, `due_today_changed`, `completion_pending` (set
+  by the hook while `completing`, with no `error`), `network`, `unavailable`,
   `not_available` (the key does not allow it, or the `returnUrl` is not on its allowed origins: a
   host configuration to fix, on the start a refused publishable key too; also this page's origin not
   being allowed, and billing being off or not included) and `other`. Its steps, its refusals, the way it opened the payment provider's

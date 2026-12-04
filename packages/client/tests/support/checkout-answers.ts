@@ -123,6 +123,7 @@ export const checkoutSession = (
   trialEndsAt: null,
   trialRefusedReason: null,
   requiresPaymentMethod: true,
+  paymentMethodSaved: false,
   expiresAt: IN_A_DAY,
   customerSlug: null,
   instanceSlug: null,
@@ -137,6 +138,7 @@ export const checkoutSession = (
 export const awaitingSession = (): KaitenApi.CheckoutSession =>
   checkoutSession({
     status: "AWAITING_PAYMENT",
+    paymentMethodSaved: true,
     customerSlug: "ada-x7k2",
     instanceSlug: "ada-x7k2-main",
     activationInvoice: activationInvoice(),
@@ -149,6 +151,7 @@ export const completedSession = (
 ): KaitenApi.CheckoutSession =>
   checkoutSession({
     status: "COMPLETED",
+    paymentMethodSaved: true,
     customerSlug: "ada-x7k2",
     instanceSlug: "ada-x7k2-main",
     completedAt: NOW,

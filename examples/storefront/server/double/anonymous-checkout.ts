@@ -58,6 +58,11 @@ export interface StoredCheckout {
   trialEndsAt: string | null;
   trialRefusedReason: string | null;
   requiresPaymentMethod: boolean;
+  /**
+   * Whether a confirm found the visitor's payment method saved on the provider's page. Kaiten
+   * records it before it tries the completion: a session still OPEN with it, Kaiten completes.
+   */
+  paymentMethodSaved: boolean;
   /** Where the provider's page brings the visitor back to, the session named in its query. */
   returnUrl: string;
   createdAt: string;
@@ -251,6 +256,7 @@ export function sessionView(stored: StoredCheckout, now = Date.now()): Json {
     trialEndsAt: stored.trialEndsAt,
     trialRefusedReason: stored.trialRefusedReason,
     requiresPaymentMethod: stored.requiresPaymentMethod,
+    paymentMethodSaved: stored.paymentMethodSaved,
     expiresAt: stored.expiresAt,
     customerSlug: stored.customerSlug,
     instanceSlug: stored.instanceSlug,

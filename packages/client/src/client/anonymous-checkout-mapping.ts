@@ -62,12 +62,22 @@ export function mapCheckoutSessionStart(raw: Api.CheckoutSessionStart): Checkout
   }
 }
 
+/**
+ * `paymentMethodSaved`, as a Kaiten that serves it answers it. An older one leaves it out, and so
+ * does the session: absent is not `false`, which would say the server knows that nothing is saved.
+ */
+function paymentMethodSaved(raw: Api.CheckoutSession): { paymentMethodSaved?: boolean } {
+  const saved = "paymentMethodSaved" in raw ? raw.paymentMethodSaved : undefined;
+  return typeof saved === "boolean" ? { paymentMethodSaved: saved } : {};
+}
+
 /** `GET /public/checkout-sessions/{sessionId}` as a `CheckoutSession`. */
 export function mapCheckoutSession(raw: Api.CheckoutSession): CheckoutSession {
   const period = billingInterval(raw.billingPeriod);
   return {
     sessionId: raw.sessionId,
     status: raw.status,
+    ...paymentMethodSaved(raw),
     email: raw.email,
     customerName: raw.customerName ?? null,
     clientReferenceId: raw.clientReferenceId ?? null,

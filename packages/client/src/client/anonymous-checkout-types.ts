@@ -175,6 +175,13 @@ export type CheckoutSessionStatus =
 export interface CheckoutSession extends CheckoutQuote {
   sessionId: string;
   status: CheckoutSessionStatus;
+  /**
+   * Whether the buyer's payment method is saved with the provider. A session that is `OPEN` with
+   * this `true` is being completed by Kaiten, which retries the completion by itself: never start
+   * another checkout for that buyer, who would be charged for both. Absent from a Kaiten that does
+   * not serve it.
+   */
+  paymentMethodSaved?: boolean;
   email: string;
   /** The `customerName` the start gave, trimmed; `null` when it gave none, and the customer is named after the `email`. */
   customerName: string | null;

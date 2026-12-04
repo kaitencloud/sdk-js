@@ -41,8 +41,11 @@ which a release without it ignores: the report is counted at every sending and i
 no `transactionId`. Kaiten serves billing's routes from 26.10.7 on. `Public.getPublicCatalog`
 and `Public.createCheckoutSession` send a publishable key given in `auth` as
 `Kaiten-Publishable-Key`, which Kaiten reads from 26.11.3 on, and the AI credit routes are in
-Kaiten from 26.11.3 on. The classes and operations of 1.0.0, OFREP's excepted, are still there
-and work against the Kaiten releases they worked against.
+Kaiten from 26.11.3 on. The `metadata` member of `Instances.patchInstance`'s body needs
+Kaiten 26.11.4 or later, and an earlier release refuses it with a 422.
+`ServiceAccounts.deleteServiceAccount` needs Kaiten 26.11.4 or later, the first release that
+serves `DELETE /service-accounts/{serviceAccountSlug}`. The classes and operations of 1.0.0,
+OFREP's excepted, are still there and work against the Kaiten releases they worked against.
 
 ## Quick start
 
@@ -233,6 +236,64 @@ itself, so a long range is never held in memory. The file name the API suggests 
 `Content-Disposition` header of the `response` the call also returns. A `from` before the start
 of the retention is refused with a 422, `ListUsageReports.OutsideRetention` or
 `ExportUsageReports.OutsideRetention`.
+
+## Instance metadata
+
+`Instances.updateInstance` replaces the whole instance, metadata included, so changing one
+metadata key through it means reading the instance first, and a key someone else changed
+in the meantime is overwritten. `Instances.patchInstance` takes the keys to change instead,
+with no read first:
+
+```ts
+import { Instances } from "@kaitencloud/server";
+
+// Set "region", remove "legacy-plan", keep every other key as it is.
+await Instances.patchInstance({
+  client,
+  path: { instanceSlug: "sakura-tokyo-prod" },
+  body: { metadata: { region: "eu-west", "legacy-plan": null } },
+});
+```
+
+`metadata` is merged at the first level: each key sent is set, its value replacing the
+stored one whole (lists and objects included); a key whose value is `null` is removed; keys
+it does not name are kept. An empty object, or none, leaves the metadata as it is. The same
+body may carry `status` and `lifecycleStage`, each changed only when present. The merged
+metadata is validated as on `updateInstance`: a declared metadata field that refuses it throws
+a `KaitenError` with the code `MetadataValidation.Failed`, and nothing of the patch is
+written.
+
+`metadata` needs Kaiten 26.11.4 or later, the first release whose
+`PATCH /instances/{instanceSlug}` merges it; an earlier one refuses the key with a 422.
+
+## Service accounts
+
+A service account is a machine user of your organization, and its tokens are what a backend
+or a CI job calls the API with. `ServiceAccounts.deleteServiceAccountToken` revokes one token.
+`ServiceAccounts.deleteServiceAccount` deletes the account and revokes every token it still
+holds, which stop authenticating at once:
+
+```ts
+import { ServiceAccounts } from "@kaitencloud/server";
+
+await ServiceAccounts.deleteServiceAccount({
+  client,
+  path: { serviceAccountSlug: "ci-deployer" },
+});
+```
+
+It answers a 204 with no body, and needs a token that holds `write:tokens`, as creating,
+renaming and revoking do. What the account wrote keeps it as its author, and its slug can be
+given to a new account. A slug the organization holds no account under, one already deleted
+included, throws a `KaitenError` with the status 404 and the code `ServiceAccount.NotFound`.
+
+`ServiceAccounts.createServiceAccount` is refused with a 409
+`CreateServiceAccount.EntitlementLimitReached` when the organization already holds as many
+service accounts as its license allows. On Kaiten Cloud, a deleted account no longer counts
+against that allowance.
+
+`deleteServiceAccount` needs Kaiten 26.11.4 or later, the first release that serves
+`DELETE /service-accounts/{serviceAccountSlug}`.
 
 ## Invoices and the handoff queue
 

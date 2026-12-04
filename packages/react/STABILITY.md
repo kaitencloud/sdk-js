@@ -183,7 +183,9 @@ the rest of the blessed path:
   (`capabilities.anonymousCheckout`, with its `turnstileSiteKey`). It starts nothing by itself:
   a start spends a Turnstile token, a `previewQuote` too, and a page that comes back without the
   session's token is `lost` and never starts another checkout, which would create a second
-  customer. The Turnstile widget (`turnstile`, with `TurnstileOptions` and `TurnstileWidget`)
+  customer. Nor does one that Kaiten completes by itself, its payment method saved, after the
+  confirm was refused (`completing`, with a Kaiten that serves the session's `paymentMethodSaved`):
+  `reset()` does nothing there, and `canReset` says so. The Turnstile widget (`turnstile`, with `TurnstileOptions` and `TurnstileWidget`)
   is part of it: its script is loaded once, from Cloudflare, the first time a widget is
   drawn, and only by this entry. It names what `useCheckout` names, with the same words: the price
   chosen is `selection.licensePriceId` (the client sends it to the API as `priceId`) and the page is
@@ -412,8 +414,11 @@ For all of them:
   saved for saved.
 - **The anonymous checkout follows the same rules.** A step it adds takes its case from the step
   that held it: take one you do not know as a checkout still in progress, with nothing started
-  that the visitor has not confirmed, and rely on `canStart`, `quote`, `setup`, `payment` and
-  `outcome`. A refusal it adds comes out of `other`. `payment.status` is `not_required` for a checkout that completed with nothing to pay, and `setup` is `null` outside `awaiting_payment_method`. A state of the wait on a payment takes its
+  that the visitor has not confirmed, and rely on `canStart`, `canReset`, `quote`, `setup`,
+  `payment` and `outcome`: offer to start over only when `canReset` is `true`. A refusal it adds
+  comes out of `other`. `completing` (Kaiten completes a checkout whose payment method is saved, by
+  itself, after the confirm was refused) and `completion_pending` (the wait for it gave up) were
+  added this way: before them, such a refusal was `other`, on the step the confirm was made from. `payment.status` is `not_required` for a checkout that completed with nothing to pay, and `setup` is `null` outside `awaiting_payment_method`. A state of the wait on a payment takes its
   case from `polling` and never from a completed checkout: `outcome` says it completed, and `check()` reads
   the session again. A state of the widget takes its case from `solving`: `canStart` says
   whether a token is in hand.

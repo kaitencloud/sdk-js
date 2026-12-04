@@ -300,6 +300,11 @@ export const de: KaitenLocalization = {
       "Der fällige Betrag hat sich geändert, nachdem Ihre Zahlungsmethode gespeichert wurde. Es wurde nichts abgebucht. Beginnen Sie neu, um den neuen Betrag zu sehen.",
     network:
       "Wir konnten den Server nicht erreichen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    completing:
+      "Ihre Zahlungsmethode ist gespeichert. Wir schließen Ihre Bestellung ab, das kann einige Minuten dauern.",
+    completingAdvice: "Lassen Sie diese Seite geöffnet und beginnen Sie keinen weiteren Abschluss.",
+    completionPending:
+      "Ihre Bestellung braucht länger als üblich, um abgeschlossen zu werden. Möglicherweise ist sie bereits bezahlt: Kontaktieren Sie uns, bevor Sie einen weiteren Abschluss beginnen. Wir prüfen erneut, wenn Sie zu diesem Fenster zurückkehren.",
   },
   subscription: {
     trial: "Testphase",
