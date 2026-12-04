@@ -42,6 +42,7 @@ export function quota(
     currentPeriodEnd: null,
     source: "license",
     provenance: null,
+    resources: null,
   };
 }
 
