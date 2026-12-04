@@ -60,6 +60,38 @@ describe("a price in major units, exactly", () => {
     expect(price(minor, currency)).toBe(major);
   });
 
+  // The currencies on which the API's table and the runtime's locale data (`Intl`) part ways:
+  // the runtime gives each of them no decimals, the API two (IQD: three). A table that followed
+  // the runtime would show and bill these amounts 100 (IQD: 1,000) times too high. Each line is
+  // written out, not computed from `Intl`, so the expectation does not move with the ICU data
+  // of the Node that runs it.
+  test.for([
+    // [currency, decimals of its minor unit, minor units, major units]
+    ["AFN", 2, "12345", "123.45"],
+    ["ALL", 2, "12345", "123.45"],
+    ["COP", 2, "12345", "123.45"],
+    ["HUF", 2, "12345", "123.45"],
+    ["IDR", 2, "12345", "123.45"],
+    ["IRR", 2, "12345", "123.45"],
+    ["KPW", 2, "12345", "123.45"],
+    ["LAK", 2, "12345", "123.45"],
+    ["LBP", 2, "12345", "123.45"],
+    ["MGA", 2, "12345", "123.45"],
+    ["MMK", 2, "12345", "123.45"],
+    ["PKR", 2, "12345", "123.45"],
+    ["SOS", 2, "12345", "123.45"],
+    ["SYP", 2, "12345", "123.45"],
+    ["YER", 2, "12345", "123.45"],
+    ["IQD", 3, "12345", "12.345"],
+  ] as const)(
+    "%s counts its minor unit in %s decimals, not as the runtime does",
+    ([currency, decimals, minor, major]) => {
+      expect(price(minor, currency)).toBe(major);
+      // One minor unit is one place after the point as far as the table says.
+      expect(price("1", currency)).toBe(`0.${"0".repeat(decimals - 1)}1`);
+    },
+  );
+
   test("0.0002 cents a call is 0.000002 euros a call, and 200 cents per 1M tokens is 2 euros", () => {
     const usage = (slug: string) =>
       plan("pro").billingPrices!.find((entry) => entry.meteredEntitlementSlug === slug)!;
