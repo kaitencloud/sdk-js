@@ -22,6 +22,7 @@ import {
   isCheckoutSessionToken,
   readCheckoutReturn,
 } from "../src/index.ts";
+import { mapCheckoutSession } from "../src/client/anonymous-checkout-mapping.ts";
 import type {
   CheckoutConfirmation,
   CheckoutSession,
@@ -30,6 +31,7 @@ import type {
   CheckoutSessionStart,
   KaitenAnonymousCheckoutClientConfig,
   KaitenAnonymousCheckoutClientLike,
+  KaitenApi,
   KaitenCheckoutTokenStorage,
   StartCheckoutInput,
 } from "../src/index.ts";
@@ -575,6 +577,27 @@ describe("getCheckoutSession", () => {
       payment: null,
       completedAt: null,
     });
+  });
+
+  test("says whether the buyer's payment method is saved: an open session that has one is Kaiten's to complete", async () => {
+    const { client } = await started((_, index) =>
+      json(index === 0 ? checkoutSession() : checkoutSession({ paymentMethodSaved: true })),
+    );
+
+    expect((await client.getCheckoutSession(SESSION_ID)).paymentMethodSaved).toBe(false);
+    expect(await client.getCheckoutSession(SESSION_ID)).toMatchObject({
+      status: "OPEN",
+      paymentMethodSaved: true,
+    });
+  });
+
+  test("a Kaiten that does not serve paymentMethodSaved leaves it out, rather than saying nothing is saved", () => {
+    const { paymentMethodSaved: _served, ...older } = checkoutSession();
+
+    const session = mapCheckoutSession(older as KaitenApi.CheckoutSession);
+
+    expect(session).not.toHaveProperty("paymentMethodSaved");
+    expect(session).toMatchObject({ sessionId: SESSION_ID, status: "OPEN" });
   });
 
   test("is read again after a 5xx, after the Retry-After the API sent", async () => {

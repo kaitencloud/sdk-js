@@ -96,6 +96,18 @@ export interface MockKaitenAnonymousCheckoutClient extends KaitenAnonymousChecko
    * amount; after it was saved, the confirm is refused with a `DueTodayChangedError`.
    */
   consumeTrial: (sessionId: string) => void;
+  /**
+   * Plays the completion failing after the payment method was saved, as a provider that refuses
+   * Kaiten's call makes it fail: each confirm that finds the setup done is refused with `error` (by
+   * default a 500 with no code), and the session stays `OPEN` with `paymentMethodSaved: true`,
+   * which is how Kaiten says it completes the checkout by itself. `retryCompletion` plays that.
+   */
+  failCompletion: (sessionId: string, error?: Error) => void;
+  /**
+   * Plays Kaiten's own retry of a completion that `failCompletion` made fail, which succeeds: the
+   * session completes, or waits for its first payment, as the confirm would have made it.
+   */
+  retryCompletion: (sessionId: string) => void;
 }
 
 /** The plans of the double: a free one, a paid one in two periods, and a trial with no card. */
@@ -136,6 +148,15 @@ export function demoAnonymousCheckoutPlans(): MockCheckoutPlan[] {
 const refusal = (status: number, code: string, detail: string) =>
   new KaitenError({ title: detail, status, code, detail });
 
+/** What a completion that fails once the payment method is saved answers, unless a test says. */
+function completionFailed(): KaitenError {
+  return new KaitenError({
+    title: "Internal Server Error",
+    status: 500,
+    detail: "the completion failed after the payment method was saved",
+  });
+}
+
 const DAY_MS = 86_400_000;
 
 /** How many calendar months a billing period of the API lasts. */
@@ -171,7 +192,10 @@ function periodEnd(months: number): string {
  * first confirm; any other asks for a payment method, then for a payment, which
  * the test plays with `completeSetup` and `settlePayment`, or ends otherwise with
  * `failPayment`, `requireAction`, `expire` and `abandon`. `consumeTrial` plays the trial
- * being used up meanwhile, and `options.fail` makes one method, or one call of it, fail.
+ * being used up meanwhile, `failCompletion` and `retryCompletion` a completion that fails
+ * once the payment method is saved and that Kaiten finishes by itself, and `options.fail`
+ * makes one method, or one call of it, fail. A session says `paymentMethodSaved` from the
+ * confirm that finds the setup done, as Kaiten does.
  *
  * The input is checked as the client checks it, with the same `TypeError`s, and a call
  * the real API would refuse is refused with the same status and code, a `KaitenError`.
@@ -189,6 +213,8 @@ export function createMockKaitenAnonymousCheckoutClient(
   /** The sessions the client holds a token for: those it started, until they are forgotten. */
   const held = new Set<string>();
   const setups = new Map<string, "opened" | "done">();
+  /** The completions `failCompletion` makes fail, with what the confirm is refused with. */
+  const failures = new Map<string, Error>();
   /** The e-mails that already had a trial of a plan's family, which here is its licence slug. */
   const trialled = new Set<string>();
   /** The plan and the trial's key of each session. */
@@ -302,6 +328,22 @@ export function createMockKaitenAnonymousCheckoutClient(
     close(found, "COMPLETED");
   }
 
+  /**
+   * The completion of a session whose payment method is saved: at once for a trial, and otherwise
+   * the session waits for its first payment.
+   */
+  function finish(found: CheckoutSession, key: string): CheckoutConfirmation {
+    if (found.trialEndsAt) {
+      complete(found, key);
+      return { status: "completed", session: structuredClone(found) };
+    }
+    found.status = "AWAITING_PAYMENT";
+    found.customerSlug = `customer-${found.sessionId}`;
+    found.instanceSlug = `instance-${found.sessionId}`;
+    found.payment = { status: "processing", hostedInvoiceUrl: null };
+    return { status: "awaiting_payment", session: structuredClone(found) };
+  }
+
   function awaiting(sessionId: string): CheckoutSession {
     const found = sessions.get(sessionId);
     if (found?.status !== "AWAITING_PAYMENT") {
@@ -342,6 +384,7 @@ export function createMockKaitenAnonymousCheckoutClient(
     sessions.set(sessionId, {
       sessionId,
       status: "OPEN",
+      paymentMethodSaved: false,
       email: input.email ?? "",
       customerName: input.customerName?.trim() || null,
       clientReferenceId: input.clientReferenceId ?? null,
@@ -429,15 +472,12 @@ export function createMockKaitenAnonymousCheckoutClient(
           session: structuredClone(found),
         };
       }
-      if (found.trialEndsAt) {
-        complete(found, key);
-        return { status: "completed", session: structuredClone(found) };
-      }
-      found.status = "AWAITING_PAYMENT";
-      found.customerSlug = `customer-${sessionId}`;
-      found.instanceSlug = `instance-${sessionId}`;
-      found.payment = { status: "processing", hostedInvoiceUrl: null };
-      return { status: "awaiting_payment", session: structuredClone(found) };
+      // The setup is done: Kaiten has the payment method before it tries the completion, which
+      // it retries by itself if this confirm fails.
+      found.paymentMethodSaved = true;
+      const failure = failures.get(sessionId);
+      if (failure) throw failure;
+      return finish(found, key);
     },
 
     holdsCheckoutSession(sessionId: string): boolean {
@@ -480,6 +520,25 @@ export function createMockKaitenAnonymousCheckoutClient(
       const found = sessions.get(sessionId);
       if (found?.status !== "OPEN") throw new Error(`${sessionId} is not open.`);
       close(found, "ABANDONED");
+    },
+
+    failCompletion(sessionId: string, error?: Error) {
+      const found = sessions.get(sessionId);
+      if (found?.status !== "OPEN" || !found.requiresPaymentMethod) {
+        throw new Error(`${sessionId} is not an open session that asks for a payment method.`);
+      }
+      failures.set(sessionId, error ?? completionFailed());
+    },
+
+    retryCompletion(sessionId: string) {
+      const found = sessions.get(sessionId);
+      if (!failures.has(sessionId) || found?.status !== "OPEN" || !found.paymentMethodSaved) {
+        throw new Error(
+          `${sessionId} has no completion to retry: failCompletion, then confirm it once the setup is done.`,
+        );
+      }
+      failures.delete(sessionId);
+      finish(found, origins.get(sessionId)?.key ?? "");
     },
 
     consumeTrial(sessionId: string) {

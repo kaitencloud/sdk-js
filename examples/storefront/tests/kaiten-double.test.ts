@@ -2491,7 +2491,11 @@ describe("the anonymous checkout, against the stand-in", () => {
     expect(double.state()).toMatchObject({ customers: [], cardOnFile: false });
     // Confirmed again before the card is saved: the same page.
     const again = await checkout.confirmCheckout(opened.sessionId);
-    expect(again).toMatchObject({ status: "requires_payment_method", setupUrl: first.setupUrl });
+    expect(again).toMatchObject({
+      status: "requires_payment_method",
+      setupUrl: first.setupUrl,
+      session: { paymentMethodSaved: false },
+    });
 
     // The provider's page sends the visitor back to the page they left, naming the session.
     const back = await saveCard(first.setupUrl);
@@ -2500,12 +2504,15 @@ describe("the anonymous checkout, against the stand-in", () => {
     expect(back.searchParams.has("kaiten_setup_session")).toBe(false);
     // The card belongs to a customer that does not exist yet.
     expect(double.state().cardOnFile).toBe(false);
+    // Kaiten learns of the card from the confirm that asks the provider, not before.
+    expect((await checkout.getCheckoutSession(opened.sessionId)).paymentMethodSaved).toBe(false);
 
     const paid = await checkout.confirmCheckout(opened.sessionId);
     expect(paid).toMatchObject({
       status: "completed",
       session: {
         status: "COMPLETED",
+        paymentMethodSaved: true,
         payment: { status: "paid" },
         activationInvoice: { kind: "ACTIVATION", status: "PAID", total: 6900 },
       },

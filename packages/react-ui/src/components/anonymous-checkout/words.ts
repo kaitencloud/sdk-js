@@ -15,7 +15,7 @@ import {
  * checkout carries none. A language pack carries its own set, whole (`@kaitencloud/react/locales`),
  * and a host's override of one string is merged over these.
  */
-export const englishAnonymousCheckoutWords: KaitenAnonymousCheckoutWords = {
+export const englishAnonymousCheckoutWords: Required<KaitenAnonymousCheckoutWords> = {
   companyLabel: "Company",
   companyHint: "The name of your company or organization.",
   companyRequired: "Enter your company name.",
@@ -76,10 +76,15 @@ export const englishAnonymousCheckoutWords: KaitenAnonymousCheckoutWords = {
   dueTodayChanged:
     "The amount due changed after your payment method was saved. Nothing was charged. Start again to see the new amount.",
   network: "We couldn't reach the server. Check your connection and try again.",
+  completing:
+    "Your payment method is saved. We're finishing your order, which can take a few minutes.",
+  completingAdvice: "Keep this page open, and don't start another checkout.",
+  completionPending:
+    "Your order is taking longer than usual to finish. It may already be paid: contact us before you start another checkout. We'll check again when you come back to this window.",
 };
 
 /** The words an anonymous checkout says: the language's, and the host's own over them, over the English ones. */
-export function useAnonymousCheckoutWords(): KaitenAnonymousCheckoutWords {
+export function useAnonymousCheckoutWords(): Required<KaitenAnonymousCheckoutWords> {
   const { anonymousCheckout } = useLocalization();
   return React.useMemo(
     () => ({ ...englishAnonymousCheckoutWords, ...anonymousCheckout }),

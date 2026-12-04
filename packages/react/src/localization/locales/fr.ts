@@ -294,6 +294,11 @@ export const fr: KaitenLocalization = {
     dueTodayChanged:
       "Le montant dû a changé après l'enregistrement de votre moyen de paiement. Rien n'a été prélevé. Recommencez pour voir le nouveau montant.",
     network: "Nous n'avons pas pu joindre le serveur. Vérifiez votre connexion et réessayez.",
+    completing:
+      "Votre moyen de paiement est enregistré. Nous finalisons votre commande, ce qui peut prendre quelques minutes.",
+    completingAdvice: "Gardez cette page ouverte et ne commencez pas d'autre commande.",
+    completionPending:
+      "La finalisation de votre commande prend plus de temps que prévu. Elle est peut-être déjà payée\u00a0: contactez-nous avant de commencer une autre commande. Nous vérifierons à nouveau à votre retour dans cette fenêtre.",
   },
   subscription: {
     trial: "Essai",

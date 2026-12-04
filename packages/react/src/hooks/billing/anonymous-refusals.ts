@@ -57,6 +57,14 @@ export type AnonymousCheckoutProblem =
   | { kind: "session_lost" }
   /** The amount due changed after the payment method was saved: nothing was charged, and the visitor starts again. */
   | { kind: "due_today_changed" }
+  /**
+   * Kaiten holds the buyer's payment method and completes the checkout by itself, and the hook
+   * stopped waiting for it (`completing`, past `giveUpAfterMs`): it may already be paid. The buyer
+   * contacts the vendor before starting another, which would be charged as well; the checkout
+   * cannot be started over (`canReset` is `false`). The hook sets it from what it read, not from an
+   * error: `error` is `null`, and {@link anonymousCheckoutProblem} never answers it.
+   */
+  | { kind: "completion_pending" }
   /** The request never reached the API. */
   | { kind: "network" }
   /** Anything else: read `error`. */

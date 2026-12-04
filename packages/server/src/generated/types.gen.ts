@@ -1288,6 +1288,10 @@ export type CheckoutSession = {
   instanceSlug: string | null;
   licenseSlug: string;
   payment: CheckoutPayment | null;
+  /**
+   * True once the buyer's payment method is saved with the provider. A session that is OPEN with this true is being completed by Kaiten and must not be replaced by another checkout.
+   */
+  paymentMethodSaved: boolean;
   priceId: string;
   requiresPaymentMethod: boolean;
   sessionId: string;
@@ -9695,6 +9699,10 @@ export type TargetingContextNode = {
    */
   knownKeys?: Array<string>;
   /**
+   * Values this string is usually compared with, for completion. Not a closed set
+   */
+  knownValues?: Array<TargetingKnownValue>;
+  /**
    * Name as it is written in a rule
    */
   name: string;
@@ -9710,6 +9718,21 @@ export type TargetingContextNode = {
    * Shape shared by every entry, for a map
    */
   values?: TargetingContextNode;
+};
+
+export type TargetingKnownValue = {
+  /**
+   * What the value is, when the label is not enough
+   */
+  description?: string;
+  /**
+   * Human-readable name of the value, e.g. a plan's display name
+   */
+  label?: string;
+  /**
+   * The literal as it is written in a rule, e.g. a plan's slug
+   */
+  value: string;
 };
 
 export type TargetingRuleDraft = {
@@ -16737,6 +16760,10 @@ export type ActivateConnectorErrors = {
    */
   404: Problem;
   /**
+   * Conflict
+   */
+  409: Problem;
+  /**
    * Unprocessable Entity
    */
   422: Problem;
@@ -16895,6 +16922,10 @@ export type UpdateConnectorSettingsErrors = {
    */
   404: Problem;
   /**
+   * Conflict
+   */
+  409: Problem;
+  /**
    * Unprocessable Entity
    */
   422: Problem;
@@ -16902,6 +16933,10 @@ export type UpdateConnectorSettingsErrors = {
    * Internal Server Error
    */
   500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
 };
 
 export type UpdateConnectorSettingsError =
@@ -26229,6 +26264,58 @@ export type CreateServiceAccountResponses = {
 
 export type CreateServiceAccountResponse =
   CreateServiceAccountResponses[keyof CreateServiceAccountResponses];
+
+export type DeleteServiceAccountData = {
+  body?: never;
+  path: {
+    /**
+     * Service account slug
+     */
+    serviceAccountSlug: string;
+  };
+  query?: never;
+  url: "/service-accounts/{serviceAccountSlug}";
+};
+
+export type DeleteServiceAccountErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type DeleteServiceAccountError =
+  DeleteServiceAccountErrors[keyof DeleteServiceAccountErrors];
+
+export type DeleteServiceAccountResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type DeleteServiceAccountResponse =
+  DeleteServiceAccountResponses[keyof DeleteServiceAccountResponses];
 
 export type GetServiceAccountData = {
   body?: never;
