@@ -9,7 +9,7 @@
 // API sends, so nowhere in what the card shows; and where the provider cannot capture one at all,
 // the card is not there.
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { fr } from "@kaitencloud/react/locales";
 
@@ -242,6 +242,28 @@ test("the provider's own billing portal is one press away", async () => {
     returnUrl: `${window.location.origin}/billing?tab=payment`,
   });
   expect(navigate).toHaveBeenCalledExactlyOnceWith("https://billing.stripe.test/p/session_1");
+});
+
+test("a pressed button keeps the keyboard's place while it waits, and a second press asks for nothing", async () => {
+  const navigate = vi.fn();
+  // Every answer takes a while, as a real one does.
+  const server = sessionServer({ delayMs: 20 });
+  mount(server, <PaymentMethodCard navigate={navigate} />);
+
+  for (const [name, route] of [
+    ["Update payment method", "billing/payment-method-session"],
+    ["Manage in billing portal", "billing/portal-session"],
+  ] as const) {
+    const button = await screen.findByRole("button", { name });
+    fireEvent.click(button);
+    // `disabled` would drop the focus to the page: out of use, it says so and stays focusable.
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    expect(server.to("POST", route)).toHaveLength(1);
+    navigate.mockClear();
+  }
 });
 
 test("is an element of the portal of a session that can capture a payment method, and only that", async () => {

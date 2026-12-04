@@ -180,9 +180,9 @@ function InvoiceListImpl({ appearance, unstyled = false, pageSize }: InvoiceList
           </ul>
         )}
         {list.hasMore ? (
-          <button type="button" disabled={list.isLoadingMore} onClick={list.loadMore}>
+          <Action unstyled variant="outline" busy={list.isLoadingMore} onClick={list.loadMore}>
             {words.loadMore}
-          </button>
+          </Action>
         ) : null}
       </section>
     );
@@ -260,7 +260,7 @@ function InvoiceListImpl({ appearance, unstyled = false, pageSize }: InvoiceList
             unstyled={false}
             variant="outline"
             size="sm"
-            disabled={list.isLoadingMore}
+            busy={list.isLoadingMore}
             onClick={list.loadMore}
           >
             {words.loadMore}
