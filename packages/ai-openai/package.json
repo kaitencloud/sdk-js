@@ -45,7 +45,7 @@
   },
   "peerDependencies": {
     "@kaitencloud/client": "workspace:^",
-    "openai": "^7.65.0"
+    "openai": "^7.0.0"
   },
   "peerDependenciesMeta": {
     "openai": {

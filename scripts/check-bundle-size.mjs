@@ -286,9 +286,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 40 570 bytes, up from 40 194: the snapshot's effective set, as in the
     // first scenario. The budget rises by as much.
+    // Measured at 41 030 bytes, up from 40 706: tailwind-merge 3.7.1, which every react-ui
+    // scenario carries (each grew by 280 to 360 bytes). The budget rises by 350.
     name: "react-ui · PlanBadge + KaitenProvider + KaitenStyleRoot",
     code: `import { PlanBadge, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PlanBadge, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 40_750,
+    budgetGzip: 41_100,
   },
   {
     // Measured at 49 374 bytes, up from 48 688: what the provider does once a read has failed, as in
@@ -416,10 +418,11 @@ const SCENARIOS = [
     // What a host that shows a customer their licence and its usage ships: the block, the shared
     // meter, the note on where a limit comes from and the words of that note's English. It reads the
     // snapshot, and the portal's subscription to know a trial, so it carries no billing hook.
-    // Measured at 52 088 bytes.
+    // Measured at 52 088 bytes, then 52 427 with tailwind-merge 3.7.1, which every react-ui
+    // scenario carries. The budget rises by 350.
     name: "react-ui · LicenseUsage + KaitenProvider + KaitenStyleRoot",
     code: `import { LicenseUsage, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(LicenseUsage, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 52_400,
+    budgetGzip: 52_750,
   },
   {
     // What a host that offers a customer portal ships: the sections, the billing hooks they
