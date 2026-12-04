@@ -291,6 +291,11 @@ export const es: KaitenLocalization = {
     dueTodayChanged:
       "El importe a pagar cambió después de guardar su medio de pago. No se cobró nada. Empiece de nuevo para ver el nuevo importe.",
     network: "No pudimos contactar con el servidor. Compruebe su conexión e inténtelo de nuevo.",
+    completing:
+      "Su medio de pago está guardado. Estamos finalizando su pedido, lo que puede tardar unos minutos.",
+    completingAdvice: "Mantenga esta página abierta y no empiece otro pedido.",
+    completionPending:
+      "La finalización de su pedido está tardando más de lo habitual. Puede que ya esté pagado: contáctenos antes de empezar otro pedido. Lo comprobaremos de nuevo cuando vuelva a esta ventana.",
   },
   subscription: {
     trial: "Prueba",

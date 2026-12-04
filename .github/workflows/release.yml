@@ -71,9 +71,10 @@ jobs:
     needs: select-mode
     if: needs.select-mode.outputs.mode == 'version'
     runs-on: ubuntu-latest
+    # The release App writes the version commit and the pull request (the token
+    # step below); this job's own token only reads.
     permissions:
-      contents: write # the version commit, pushed through the GitHub API
-      pull-requests: write # the "chore: version packages" pull request
+      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -96,9 +97,27 @@ jobs:
           run-install: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # The release pull request is opened as the kaiten-release GitHub App, not
+      # with this job's GITHUB_TOKEN. The organization does not let GitHub Actions
+      # create or approve pull requests, and GitHub starts no workflow for a pull
+      # request opened with GITHUB_TOKEN, so the checks the default-branch ruleset
+      # requires would never run on it. The App's installation on this repository
+      # and RELEASE_APP_ID are declared in kaitencloud/infra-scm; the
+      # RELEASE_APP_PRIVATE_KEY secret is set by hand. The token is minted after
+      # the install, so no install script runs while it exists, and is revoked
+      # when the job ends.
+      - name: Create a token as the release App
+        id: app
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write # the version commit, pushed through the GitHub API
+          permission-pull-requests: write # the "chore: version packages" pull request
       - name: Open or update the release pull request
         uses: changesets/action/version@v2.1.2
         with:
+          github-token: ${{ steps.app.outputs.token }}
           # Changesets v3 no longer bundles Prettier and detects no formatter here,
           # so `format` is off in .changeset/config.json and this script runs
           # `vp fmt` after `changeset version`.
