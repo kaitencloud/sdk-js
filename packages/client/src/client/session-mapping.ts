@@ -159,6 +159,9 @@ function mapPortalEntitlement(raw: Api.PortalEntitlement): ResolvedEntitlement {
         : null,
     currentPeriodStart: raw.currentPeriodStart ?? null,
     currentPeriodEnd: raw.currentPeriodEnd ?? null,
+    ...(raw.resources
+      ? { resources: { count: raw.resources.count, atLimit: raw.resources.atLimit } }
+      : {}),
     status: entitlementStatus(limitValue, currentValue, maximumAllowedUsage),
     // Keep the 1.0 closed union, and expose the actual layer separately without inventing one.
     source: raw.source === "addon" ? "addon" : "license",

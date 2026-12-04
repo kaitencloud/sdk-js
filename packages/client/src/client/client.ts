@@ -12,11 +12,15 @@ import {
   getLicenseEntitlement as getLicenseEntitlementApi,
   getLicenseEntitlements,
   getLicenses,
+  getEntitlementResourceUsageMetrics,
   listCustomers,
+  listEntitlementResources,
+  reportEntitlementResourceUsageMetric,
   reportEntitlementUsageMetric,
 } from "../core/index.ts";
 import type {
   KaitenClientConfig,
+  PageEntitlementResource,
   PublicCatalog,
   ReportEntitlementUsageMetricData,
 } from "../core/index.ts";
@@ -102,6 +106,17 @@ export interface KaitenClientLike {
     entitlementSlug: string,
     input: ReportUsageInput,
   ) => Promise<ReportUsageResult>;
+  /**
+   * One resource's counter, on an entitlement that counts per resource. What
+   * `useUsage(slug, { resourceKey })` reads. Optional so that a host's own
+   * implementation written before per-resource entitlements still compiles;
+   * without it, that read fails with an error saying so.
+   */
+  getInstanceEntitlementResourceUsage?: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ) => Promise<EntitlementUsage>;
 }
 
 export interface KaitenComponentsModule {
@@ -139,6 +154,26 @@ export interface KaitenUsageModule {
     groupSlug: string,
     instanceSlug: string,
   ) => Promise<EntitlementGroupUsageItem[] | null>;
+  /** One resource's counter, on an entitlement that counts per resource. */
+  getResource: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ) => Promise<EntitlementUsage>;
+  /** One page of the resources that hold a counter, on an entitlement that counts per resource. */
+  listResources: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    options?: ListEntitlementResourcesOptions,
+  ) => Promise<PageEntitlementResource>;
+}
+
+/** A page of {@link KaitenUsageModule.listResources}. */
+export interface ListEntitlementResourcesOptions {
+  /** The `nextCursor` of the previous page. */
+  cursor?: string;
+  /** How many resources to return: 50 by default, 200 at most. */
+  limit?: number;
 }
 
 // Result of buildCatalog(): the plan catalog plus the raw licenses and their
@@ -172,6 +207,7 @@ interface GraphQLUsageRow {
   provenance?: unknown;
   currentPeriodStart?: string | null;
   currentPeriodEnd?: string | null;
+  resources?: { count: number; atLimit: number } | null;
 }
 
 /**
@@ -207,6 +243,8 @@ function usageRowFromGraphql(row: GraphQLUsageRow): EntitlementUsage {
     provenance: row.provenance as EntitlementProvenance | null | undefined,
     ...(row.currentPeriodStart ? { currentPeriodStart: row.currentPeriodStart } : {}),
     ...(row.currentPeriodEnd ? { currentPeriodEnd: row.currentPeriodEnd } : {}),
+    // Null on an entitlement that counts per instance, where the REST row leaves it out.
+    ...(row.resources ? { resources: row.resources } : {}),
   };
 }
 
@@ -379,9 +417,38 @@ const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
  * not by a client that would decide for it.
  */
 function reportBody(input: ReportUsageInput): ReportEntitlementUsageMetricData["body"] {
-  const { transactionId: _key, ...body } = input;
+  const { transactionId: _key, resourceKey: _resource, ...body } = input;
   return body;
 }
+
+/**
+ * Refuses a `resourceKey` the API would refuse, before the request leaves, with
+ * the problem the API answers (`code` is the operation's `InvalidResourceKey`).
+ * It is a path segment, and `.` or `..` would not reach the API as one: the
+ * URL resolves them, and a report for `..` would land on the entitlement's own
+ * counter. A value that is not a string is a programming error, a `TypeError`.
+ */
+function assertResourceKey(key: unknown, code: string): asserts key is string {
+  if (typeof key !== "string") {
+    throw new TypeError(`Kaiten: resourceKey must be a string (received ${typeof key}).`);
+  }
+  if (TRANSACTION_ID_PATTERN.test(key) && key !== "." && key !== "..") return;
+  const message =
+    "resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'";
+  throw new KaitenError({
+    title: "Invalid resourceKey",
+    status: 422,
+    detail: `${message}. It was refused before the request was sent.`,
+    code,
+    errors: [{ location: "path.resourceKey", message, value: key }],
+  });
+}
+
+/** The API's answer to a snapshot query against a Kaiten that predates per-resource entitlements. */
+const UNKNOWN_RESOURCES_FIELD = /Cannot query field "resources" on type "EntitlementUsage"/;
+
+/** The `resources` selection of `LICENSING_SNAPSHOT_QUERY`, taken out for such a Kaiten. */
+const RESOURCES_SELECTION = /\s*resources\s*\{\s*count\s*atLimit\s*\}/;
 
 /** What the API accepts as a `transactionId`: 1 to 128 characters of `[A-Za-z0-9._:-]`. */
 const TRANSACTION_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -451,6 +518,9 @@ export class KaitenClient implements KaitenClientLike {
   // to be applied once, so it is not retried. It stays set for the life of the
   // client, and is the client's, not the process's.
   private serverEchoesKeys = false;
+  // Cleared once this client's server has refused the snapshot query's `resources`
+  // selection: see `snapshotQuery`.
+  private snapshotSelectsResources = true;
   // A publishable key reads the public catalogue and nothing else.
   private readonly publishable: boolean;
 
@@ -513,6 +583,10 @@ export class KaitenClient implements KaitenClientLike {
         this.reportUsage(instanceSlug, entitlementSlug, input),
       getByGroup: (groupSlug, instanceSlug) =>
         this.getEntitlementGroupUsage(groupSlug, instanceSlug),
+      getResource: (instanceSlug, entitlementSlug, resourceKey) =>
+        this.getInstanceEntitlementResourceUsage(instanceSlug, entitlementSlug, resourceKey),
+      listResources: (instanceSlug, entitlementSlug, options) =>
+        this.listInstanceEntitlementResources(instanceSlug, entitlementSlug, options),
     };
 
     this.ai = createAiModule(this.transport);
@@ -866,6 +940,31 @@ export class KaitenClient implements KaitenClientLike {
     return this.getLicensingSnapshotRest(customerId, instanceId, graphqlFailed);
   }
 
+  /**
+   * Sends `LICENSING_SNAPSHOT_QUERY`, or the same document without its
+   * `resources` selection once this server has said it does not know the field:
+   * a Kaiten that predates per-resource entitlements refuses the whole document
+   * for it, and it would otherwise lose the GraphQL path on every snapshot. The
+   * first such answer costs one more request, and the client remembers it for
+   * its lifetime (a server upgraded under it is read without the summary until
+   * the client is created again). Any other error is the caller's.
+   */
+  private async snapshotQuery(variables: Record<string, unknown>): Promise<LicensingSnapshotQuery> {
+    const document = LICENSING_SNAPSHOT_QUERY.toString();
+    if (this.snapshotSelectsResources) {
+      try {
+        return await this.graphqlRequest<LicensingSnapshotQuery>(document, variables);
+      } catch (error) {
+        if (!(error instanceof Error) || !UNKNOWN_RESOURCES_FIELD.test(error.message)) throw error;
+        this.snapshotSelectsResources = false;
+      }
+    }
+    return this.graphqlRequest<LicensingSnapshotQuery>(
+      document.replace(RESOURCES_SELECTION, ""),
+      variables,
+    );
+  }
+
   // Fetches the composed snapshot data in one GraphQL round-trip. Returns null
   // when the customer does not exist so the caller falls back to REST (whose
   // 404 is the canonical not-found error shape).
@@ -873,18 +972,14 @@ export class KaitenClient implements KaitenClientLike {
     // The caller may pass a customer slug or id — route it to the right
     // GraphQL argument (id is a UUID scalar and would reject a slug).
     const looksLikeId = UUID_RE.test(customer);
-    let data = await this.graphqlRequest<LicensingSnapshotQuery>(
-      LICENSING_SNAPSHOT_QUERY.toString(),
+    let data = await this.snapshotQuery(
       looksLikeId ? { customerId: customer } : { customerSlug: customer },
     );
     if (!data.customer && looksLikeId) {
       // A UUID-shaped value can still be a SLUG (hosts often mirror their own
       // ids into slugs). Retry as a slug before conceding, so such orgs don't
       // silently lose the GraphQL path on every snapshot.
-      data = await this.graphqlRequest<LicensingSnapshotQuery>(
-        LICENSING_SNAPSHOT_QUERY.toString(),
-        { customerSlug: customer },
-      );
+      data = await this.snapshotQuery({ customerSlug: customer });
     }
     if (!data.customer) return null;
 
@@ -1172,15 +1267,66 @@ export class KaitenClient implements KaitenClientLike {
     );
   }
 
+  /**
+   * One resource's counter on an entitlement that counts per resource: `value`
+   * is the resource's counter in its current window, `limit` the entitlement's,
+   * and `resourceKey` names it. A resource nothing was reported for reads 0.
+   * An entitlement that counts per instance answers 422
+   * `GetEntitlementResourceUsage.NotPerResource`.
+   */
+  getInstanceEntitlementResourceUsage(
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ): Promise<EntitlementUsage> {
+    try {
+      assertResourceKey(resourceKey, "GetEntitlementResourceUsage.InvalidResourceKey");
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    return this.transport.run(
+      (client) =>
+        getEntitlementResourceUsageMetrics({
+          client,
+          path: { instanceSlug, entitlementSlug, resourceKey },
+        }),
+      `getInstanceEntitlementResourceUsage(${instanceSlug}, ${entitlementSlug}, ${resourceKey})`,
+    );
+  }
+
+  /**
+   * One page of the resources that hold a counter on an entitlement that counts
+   * per resource, in `resourceKey` order, each with its counter in its current
+   * window. Follow `nextCursor` while `hasMore`.
+   */
+  listInstanceEntitlementResources(
+    instanceSlug: string,
+    entitlementSlug: string,
+    options: ListEntitlementResourcesOptions = {},
+  ): Promise<PageEntitlementResource> {
+    return this.transport.run(
+      (client) =>
+        listEntitlementResources({
+          client,
+          path: { instanceSlug, entitlementSlug },
+          query: { cursor: options.cursor, limit: options.limit },
+        }),
+      `listInstanceEntitlementResources(${instanceSlug}, ${entitlementSlug})`,
+    );
+  }
+
   async reportUsage(
     instanceSlug: string,
     entitlementSlug: string,
     input: ReportUsageInput,
   ): Promise<ReportUsageResult> {
-    const { transactionId } = input;
+    const { transactionId, resourceKey } = input;
     // Refused here, before any request: a key the API cannot accept is a bug in
     // the caller, and it is the same error the API would answer with.
     assertTransactionId(transactionId);
+    if (resourceKey !== undefined) {
+      assertResourceKey(resourceKey, "ReportEntitlementUsageMetric.InvalidResourceKey");
+    }
 
     try {
       return await this.sendUsageReport(instanceSlug, entitlementSlug, input);
@@ -1194,21 +1340,30 @@ export class KaitenClient implements KaitenClientLike {
     entitlementSlug: string,
     input: ReportUsageInput,
   ): Promise<ReportUsageResult> {
-    const { transactionId } = input;
+    const { transactionId, resourceKey } = input;
     let headers: Headers | undefined;
     const usage: ReportUsageResult = await this.transport.run(
-      (client) =>
-        reportEntitlementUsageMetric({
+      (client) => {
+        const request = {
           client,
-          path: { instanceSlug, entitlementSlug },
           body: reportBody(input),
           // The key is sent whenever the caller gave one, and only then: this
           // client never makes one up, so an unkeyed report carries no header.
           ...(transactionId === undefined
             ? {}
             : { headers: { [IDEMPOTENCY_KEY_HEADER]: transactionId } }),
-        }),
-      `reportUsage(${instanceSlug}, ${entitlementSlug})`,
+        };
+        // The same report, body, headers and answers, on the resource's counter.
+        return resourceKey === undefined
+          ? reportEntitlementUsageMetric({ ...request, path: { instanceSlug, entitlementSlug } })
+          : reportEntitlementResourceUsageMetric({
+              ...request,
+              path: { instanceSlug, entitlementSlug, resourceKey },
+            });
+      },
+      resourceKey === undefined
+        ? `reportUsage(${instanceSlug}, ${entitlementSlug})`
+        : `reportUsage(${instanceSlug}, ${entitlementSlug}, ${resourceKey})`,
       {
         // Replayed only when the server is known to apply a key once. Without
         // a key, a retry after a timeout the server had already committed would
