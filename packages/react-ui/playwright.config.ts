@@ -44,7 +44,16 @@ export default defineConfig({
   },
   expect: {
     toHaveScreenshot: {
-      maxDiffPixelRatio: 0.01,
+      // An absolute count, not a ratio of the page. Every screenshot is the full page at
+      // 1280x720 or more, and a component fills a corner of it: 1% of 1280x720 is 9,216
+      // pixels, more than the whole of the smaller components, so one could vanish and the
+      // test still pass. Once the comparator has discounted anti-aliasing and near-white
+      // fills, erasing the smallest component changes about 490 pixels and moving it by 2
+      // pixels about 430, while a story rendered again in CI's image differs by none. When a
+      // browser upgrade moves pixels, regenerate the baselines (`vp run baselines:update`)
+      // rather than raise this, and never raise it to about 430, where a component moved by
+      // 2 pixels would pass.
+      maxDiffPixels: 200,
       animations: "disabled",
       caret: "hide",
       scale: "css",
