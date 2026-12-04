@@ -49,6 +49,18 @@ function portalWith(
 
 const visa = { status: "ACTIVE", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030 };
 
+/**
+ * End a story that pressed the card's button where a real request leaves the focus: on the page.
+ *
+ * The button is disabled while its request runs, and a focused element that becomes disabled
+ * loses the focus at the browser's next frame. A real request outlasts a frame. The mock's answer
+ * may not, and then the button keeps the focus and draws its ring, so whether the ring shows
+ * depends on which comes first, and the visual baselines would see it in one run and not the next.
+ */
+function blurFocus(canvasElement: HTMLElement) {
+  (canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur();
+}
+
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -118,6 +130,7 @@ export const SentToTheProvider: Story = {
     await expect(args.navigate).toHaveBeenCalledWith(
       expect.stringMatching(/^https:\/\/checkout\.stripe\.test\//),
     );
+    blurFocus(canvasElement);
   },
 };
 
@@ -149,6 +162,7 @@ export const ProviderDown: Story = {
     await expect(
       await canvas.findByText(/The payment provider can't be reached/, {}, SLOW),
     ).toBeInTheDocument();
+    blurFocus(canvasElement);
   },
 };
 
