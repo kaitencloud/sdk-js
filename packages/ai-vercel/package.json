@@ -45,7 +45,7 @@
   },
   "peerDependencies": {
     "@kaitencloud/client": "workspace:^",
-    "ai": "^7.0.184"
+    "ai": "^7.0.0"
   },
   "peerDependenciesMeta": {
     "ai": {
