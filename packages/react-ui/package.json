@@ -48,7 +48,7 @@
     "test:browsers:install": "env -u PLAYWRIGHT_BROWSERS_PATH pnpm dlx playwright@1.65.0 install --with-deps chromium chromium-headless-shell",
     "test:visual": "env -u PLAYWRIGHT_BROWSERS_PATH playwright test --project chromium",
     "test:layout": "env -u PLAYWRIGHT_BROWSERS_PATH playwright test --project layout",
-    "test:visual:update": "env -u PLAYWRIGHT_BROWSERS_PATH playwright test --project chromium --update-snapshots",
+    "test:visual:update": "env -u PLAYWRIGHT_BROWSERS_PATH playwright test --project chromium --update-snapshots=all",
     "test:visual:report": "env -u PLAYWRIGHT_BROWSERS_PATH playwright show-report",
     "check": "vp check"
   },

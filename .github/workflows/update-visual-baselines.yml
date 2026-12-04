@@ -12,7 +12,10 @@ name: Update visual baselines
 # What it does, in two jobs:
 #   render (read-only token, no credential on disk):
 #     1. Builds the workspace packages + the static Storybook (exactly like CI).
-#     2. Runs `playwright test --update-snapshots`, rewriting the *-linux.png.
+#     2. Runs `playwright test --update-snapshots=all`, rewriting every *-linux.png.
+#        `all`, because the flag's default, `changed`, rewrites only a baseline that
+#        fails: a rendering that moved within the tolerance would never be recorded,
+#        and the baselines would drift away from what CI renders.
 #     3. Re-runs the suite WITHOUT --update to prove the fresh baselines pass in
 #        this environment (this is the "verified green in CI" gate).
 #     4. Uploads them as an artifact, which is also the fallback if the commit
