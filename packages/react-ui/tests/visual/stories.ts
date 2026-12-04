@@ -19,7 +19,7 @@
  *   If a baseline becomes flaky (animation, async data, font loading), prefer
  *   stabilising the story (`parameters.chromatic.disableSnapshot = true` is
  *   *not* used here; we control the list explicitly) rather than raising
- *   `maxDiffPixelRatio` for everyone.
+ *   `maxDiffPixels` for everyone.
  */
 export const STORIES: Array<{ name: string; storyId: string }> = [
   // KaitenBranding — the 3 visual bugs from the initial audit landed here.
