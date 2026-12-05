@@ -1,5 +1,16 @@
 # @kaitencloud/react-ui
 
+## 2.2.0
+
+### Minor Changes
+
+- [#73](https://github.com/kaitencloud/sdk-js/pull/73) [`5771f77`](https://github.com/kaitencloud/sdk-js/commit/5771f7754009b6c94b211978dd0c1ed8ae990745) Thanks [@fuzcap](https://github.com/fuzcap)! - `AnonymousCheckoutFlow` draws a checkout that Kaiten is completing by itself (the step `completing` of `useAnonymousCheckout`): it says the payment method is saved and the order is being finished, and offers nothing, neither "Cancel" nor a new start, since a second checkout would charge the visitor twice. Once the wait gives up, it says the order may already be paid and to get in touch before starting another (`completion_pending`). Its words are in every language pack, and a pack written before them says them in English. A step a later `@kaitencloud/react` adds is drawn as a wait, never as the form that starts a checkout.
+
+### Patch Changes
+
+- Updated dependencies [[`735bca7`](https://github.com/kaitencloud/sdk-js/commit/735bca776583f4f5601ae8991f94fda66b7bf232)]:
+  - @kaitencloud/react@2.1.0
+
 ## 2.1.0
 
 ### Minor Changes

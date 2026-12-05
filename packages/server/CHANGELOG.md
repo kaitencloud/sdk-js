@@ -1,5 +1,15 @@
 # @kaitencloud/server
 
+## 2.2.0
+
+### Minor Changes
+
+- [#73](https://github.com/kaitencloud/sdk-js/pull/73) [`4e22b51`](https://github.com/kaitencloud/sdk-js/commit/4e22b51d626528c6ce65da3752a562c9a27b155a) Thanks [@fuzcap](https://github.com/fuzcap)! - A checkout session says whether the buyer's payment method is saved with the provider, as the API contract now does: `KaitenApi.CheckoutSession` in the client, and `CheckoutSession` in the server (`Public.getCheckoutSession`, and the session of `Public.confirmCheckoutSession`), gain `paymentMethodSaved`. A session that is `OPEN` with it `true` is one Kaiten completes by itself after the confirm that was to complete it was refused: never start another checkout for that buyer, who would be charged for both.
+
+  The client's `CheckoutSession`, as `KaitenAnonymousCheckoutClient.getCheckoutSession` and `confirmCheckout` return it, gains the optional `paymentMethodSaved`, left out when the Kaiten it reads does not serve it. The anonymous checkout double of `@kaitencloud/client/testing` says it from the confirm that finds the setup done, as Kaiten does, and plays a completion that fails once the payment method is saved with `failCompletion(sessionId, error?)`, then Kaiten's own retry of it with `retryCompletion(sessionId)`.
+
+- [#77](https://github.com/kaitencloud/sdk-js/pull/77) [`56eaf83`](https://github.com/kaitencloud/sdk-js/commit/56eaf837103cf7e1e00c7b70998d5cb7edcd64e7) Thanks [@Lleios](https://github.com/Lleios)! - The generated clients follow the API contract's per-resource and combined entitlements. A `RESOURCE` entitlement keeps one counter per resource of an instance: `listEntitlementResources`, `getEntitlementResourceUsageMetrics`, `reportEntitlementResourceUsageMetric` and `deleteEntitlementResource` read, report and delete those counters (`KaitenApi` in the client, the `Instances` class in the server). An entitlement now says what its limit applies to (`limitScope`) and where its usage comes from (`usageSource`), and a `COMBINED_USAGE` entitlement names the entitlements it sums with their weights (`sources`). The server's webhook events gain the one sent when a resource's counter is deleted.
+
 ## 2.1.0
 
 ### Minor Changes
