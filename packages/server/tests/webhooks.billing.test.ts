@@ -46,9 +46,9 @@ type EventsWithoutPayload = {
 }[KaitenWebhookType];
 
 describe("KaitenWebhookType", () => {
-  test("names the 125 events of the contract, one payload each", () => {
-    expectTypeOf<UnionToTuple<KaitenWebhookType>["length"]>().toEqualTypeOf<125>();
-    expectTypeOf<UnionToTuple<KaitenWebhookEvent>["length"]>().toEqualTypeOf<125>();
+  test("names the 126 events of the contract, one payload each", () => {
+    expectTypeOf<UnionToTuple<KaitenWebhookType>["length"]>().toEqualTypeOf<126>();
+    expectTypeOf<UnionToTuple<KaitenWebhookEvent>["length"]>().toEqualTypeOf<126>();
   });
 
   test("is a union of literals, not a string a typo can slip through", () => {
