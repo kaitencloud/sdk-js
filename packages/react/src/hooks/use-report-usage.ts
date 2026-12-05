@@ -57,6 +57,10 @@ function bumpEntitlementUsage(
   entitlementSlug: string,
   input: ReportUsageInput,
 ): LicensingSnapshot | undefined {
+  // A resource's report moves the entitlement's usage only when that resource
+  // holds the highest counter, which the snapshot cannot tell: the revalidation
+  // that follows brings the entitlement's new figure.
+  if (input.resourceKey !== undefined) return snapshot;
   // Only a number moves a meter. A report is typed to carry one; a value that
   // reaches here untyped, which the API refuses, leaves the meter untouched.
   if (!snapshot?.entitlements || input.value.type !== "number") return snapshot;
@@ -98,6 +102,12 @@ function bumpEntitlementUsage(
  * sent without one), and a replay may carry a `null` `source` or `provenance`.
  * When the API kept the report but dropped its metadata, `metadataDropped` says
  * why.
+ *
+ * With a `resourceKey`, the report counts on that resource of an entitlement
+ * that counts per resource: the meter is not bumped (the entitlement reads as
+ * its highest resource, which the snapshot cannot tell), the snapshot is
+ * revalidated, and the answer, the resource's counter, is what
+ * `useUsage(slug, { resourceKey })` reads from then on.
  */
 export function useReportUsage(options?: {
   onSuccess?: (data: ReportUsageResult) => void;
@@ -153,6 +163,16 @@ export function useReportUsage(options?: {
       );
 
       const result = await reportPromise;
+      // The answer to a resource's report is that resource's counter: what
+      // `useUsage(slug, { resourceKey })` reads, so it needs no request of its own.
+      // A replay answers the counter of the first report, not the current one:
+      // that one is read again.
+      if (input.resourceKey !== undefined) {
+        const resourceKey = kaitenKeys.usage.resource(scopeKey, entitlementSlug, input.resourceKey);
+        void (result.idempotentReplayed
+          ? mutate(resourceKey)
+          : mutate(resourceKey, result, { revalidate: false }));
+      }
       // No once-key: report-usage is the event we want to count on EVERY call.
       telemetry.track({
         type: "action",

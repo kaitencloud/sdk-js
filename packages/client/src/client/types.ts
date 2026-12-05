@@ -378,6 +378,28 @@ export interface ReportUsageInput {
    * no key at all.
    */
   transactionId?: string;
+  /**
+   * The resource this report counts for, on an entitlement that counts per
+   * resource (`limitScope: "RESOURCE"`): your own identifier for the object,
+   * such as a workspace or a project id. Each resource has its own counter,
+   * measured against the entitlement's limit, and the report's answer is that
+   * resource's counter, with `resourceKey` naming it. A resource needs no
+   * declaring: its first accepted report creates its counter.
+   *
+   * 1 to 128 characters of `[A-Za-z0-9._:-]`, matched exactly and
+   * case-sensitively, and neither `.` nor `..`. It must hold no personal data:
+   * anyone who can read the instance can read it. A key outside that format is
+   * refused before anything is sent, with the `KaitenError` the API answers
+   * (422 `ReportEntitlementUsageMetric.InvalidResourceKey`). The API refuses a
+   * `resourceKey` on an entitlement that counts per instance (422
+   * `ResourceKeyNotAllowed`), and a report that would open a resource past the
+   * ceiling of resources of an instance (422 `ResourceLimitReached`).
+   *
+   * It travels in the request's path, never in the body. A `transactionId` is
+   * scoped to the resource: one business event may feed two resources under
+   * one key.
+   */
+  resourceKey?: string;
 }
 
 /**
@@ -712,6 +734,14 @@ export interface Plan {
   compatibleAddonFamilies?: string[];
 }
 
+/** The resources behind the usage of an entitlement that counts per resource. */
+export interface EntitlementResourcesSummary {
+  /** How many resources of the instance hold a counter, whatever their usage window. */
+  count: number;
+  /** How many of them have reached the limit in their current window; `0` when it is unlimited. */
+  atLimit: number;
+}
+
 export interface ResolvedEntitlement extends EntitlementPresentation {
   id: string;
   slug: string;
@@ -778,6 +808,18 @@ export interface ResolvedEntitlement extends EntitlementPresentation {
    * claiming one; `resolveUsageScope` answers `UNKNOWN` for exactly this.
    */
   usageWindowUnknown?: boolean;
+  /**
+   * On an entitlement that counts per resource (`limitScope: "RESOURCE"`): how
+   * many resources of the instance hold a counter, and how many of them have
+   * reached the limit. `currentValue` is then the highest of those counters
+   * and `limitValue` the limit of each resource; read one resource's counter
+   * with `getInstanceEntitlementResourceUsage`.
+   *
+   * Absent on an entitlement that counts per instance, and wherever the read
+   * did not carry it: a Kaiten server that predates per-resource entitlements
+   * sends it nowhere.
+   */
+  resources?: EntitlementResourcesSummary;
   status: "enabled" | "disabled" | "near_limit" | "over_limit";
   configLabel?: string | null;
   /**

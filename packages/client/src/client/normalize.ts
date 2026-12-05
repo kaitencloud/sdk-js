@@ -365,6 +365,9 @@ export function normalizeResolvedEntitlements(
             currentPeriodStart: usage?.currentPeriodStart ?? null,
             currentPeriodEnd: usage?.currentPeriodEnd ?? null,
           }),
+      ...(usage?.resources
+        ? { resources: { count: usage.resources.count, atLimit: usage.resources.atLimit } }
+        : {}),
       limitCapExceededOveragePercent: overagePercent ?? null,
       maximumAllowedUsage: maxAllowed,
       // Counted against what the API accepts, not against the included

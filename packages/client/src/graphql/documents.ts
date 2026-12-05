@@ -35,6 +35,13 @@ import { graphql } from "./generated/gql.ts";
  * and a query that names a field the server does not know fails whole: against
  * it the snapshot is composed over REST, as against a server with no GraphQL.
  *
+ * `resources`, the summary of an entitlement that counts per resource, is the
+ * one exception: every Kaiten released before per-resource entitlements lacks
+ * it, and falling back to REST on all of them would cost every snapshot its
+ * single round trip. A server that answers `Cannot query field "resources"` is
+ * asked again without that selection, and the client remembers it
+ * (`KaitenClient`'s `snapshotQuery`).
+ *
  * `licenses` is cursor-paginated (`LicensePage`), so the page size is pinned to
  * the server's `MaxLimit` (200 — see internal/shared/pagination) and both
  * `hasMore` and `nextCursor` are selected. This document only ever reads page
@@ -142,6 +149,10 @@ export const LICENSING_SNAPSHOT_QUERY = graphql(`
           provenance
           currentPeriodStart
           currentPeriodEnd
+          resources {
+            count
+            atLimit
+          }
         }
       }
     }

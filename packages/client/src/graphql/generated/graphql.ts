@@ -121,6 +121,7 @@ export type LicensingSnapshotQuery = {
         provenance: Record<string, unknown> | null;
         currentPeriodStart: string | null;
         currentPeriodEnd: string | null;
+        resources: { count: number; atLimit: number } | null;
       }>;
     }>;
   } | null;
@@ -294,6 +295,10 @@ export const LicensingSnapshotDocument = new TypedDocumentString(`
         provenance
         currentPeriodStart
         currentPeriodEnd
+        resources {
+          count
+          atLimit
+        }
       }
     }
   }
