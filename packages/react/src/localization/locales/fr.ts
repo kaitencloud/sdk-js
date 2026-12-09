@@ -184,6 +184,8 @@ export const fr: KaitenLocalization = {
     choosePrice: "Choisissez une offre pour voir ce qui est dû aujourd'hui.",
     quotaExceeded: (names) =>
       `Votre usage dépasse ce que cette offre inclut : ${names}. Choisissez une offre plus large, ou des options.`,
+    quotaExceededUnnamed:
+      "Votre usage dépasse ce que cette offre inclut. Choisissez une offre plus large, ou des options.",
     unavailable:
       "Le prestataire de paiement est injoignable pour le moment. Réessayez dans un instant.",
     error: "Impossible de finaliser. Veuillez réessayer.",

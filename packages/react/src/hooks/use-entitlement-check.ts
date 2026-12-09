@@ -32,6 +32,17 @@ export interface EntitlementCheckResult {
   error: Error | null;
 }
 
+/**
+ * Whether the customer may use an entitlement now, and how much of it is left, read from the
+ * provider's licensing snapshot. A slug the snapshot does not hold answers `allowed: false`
+ * (fail-closed), and says so in the console in development.
+ *
+ * Under `mode="customer-session"` the snapshot is the portal's, and from Kaiten 26.12.0 on the
+ * portal lists only the entitlements marked user facing (`userFacing`, false by default): any
+ * other one answers `allowed: false` though the customer holds it. Decide such an entitlement
+ * from your backend, with a management token, or behind a flag. An older Kaiten lists every
+ * entitlement, internal counters included.
+ */
 export function useEntitlementCheck(
   entitlementSlug: string,
   options?: EntitlementCheckOptions,
@@ -56,6 +67,7 @@ export function useEntitlementCheck(
         mode === "authenticated" || mode === "customer-session"
           ? entitlements.data?.map((candidate) => candidate.slug)
           : undefined,
+      customerSession: mode === "customer-session",
       isLoading: entitlements.isLoading,
       error: entitlements.error,
     });

@@ -1296,6 +1296,29 @@ describe("refusals", () => {
     expect(within(flow()).queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
+  test("a refusal that names no entitlement says the plan is too small without a list, in the customer's language", async () => {
+    const portal = demoPortal();
+    const client = selling(
+      undefined,
+      () => {
+        throw quotaExceeded();
+      },
+      { ...portal, subscription: null, capabilities: { ...portal.capabilities, checkout: true } },
+    );
+    await draw(client);
+
+    expect(within(flow()).getByRole("alert").textContent).toBe(
+      "Your usage is above what this plan includes. Choose a larger plan, or add-ons.",
+    );
+    expect(button(/^Subscribe/)).toHaveProperty("disabled", true);
+    cleanup();
+
+    await draw(client, {}, { locale: fr });
+    expect(within(flow()).getByRole("alert").textContent).toBe(
+      "Votre usage dépasse ce que cette offre inclut. Choisissez une offre plus large, ou des options.",
+    );
+  });
+
   test("a plan that became too small at the checkout is refused the same way, and the customer goes on choosing", async () => {
     const client = selling(() => quotaExceeded("seats"));
     await draw(client);

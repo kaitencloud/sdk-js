@@ -186,6 +186,8 @@ export const de: KaitenLocalization = {
     choosePrice: "Wählen Sie einen Tarif, um zu sehen, was heute fällig ist.",
     quotaExceeded: (names) =>
       `Ihre Nutzung liegt über dem, was dieser Tarif enthält: ${names}. Wählen Sie einen größeren Tarif oder Zusatzoptionen.`,
+    quotaExceededUnnamed:
+      "Ihre Nutzung liegt über dem, was dieser Tarif enthält. Wählen Sie einen größeren Tarif oder Zusatzoptionen.",
     unavailable:
       "Der Zahlungsdienstleister ist gerade nicht erreichbar. Versuchen Sie es gleich erneut.",
     error: "Abschluss nicht möglich. Bitte versuchen Sie es erneut.",

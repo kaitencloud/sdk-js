@@ -250,7 +250,12 @@ four are refusals of the anonymous checkout, a browser's: the server has no pred
 
 `QuotaExceededError` is the refusal of `CreateSessionCheckout.QuotaExceeded`, on a
 `dryRun` as on a checkout; `entitlementSlugs` is read from the first entry of the
-problem's `errors`. `CheckoutSessionClosedError.sessionStatus` is read from the first entry
+problem's `errors`. It may be partial or empty: Kaiten 26.12.0 and later name only the
+entitlements that are user facing, and none when they cannot tell which are, so a screen
+must have something to say without a name. Likewise, a voucher's `boosts` may leave some
+out or be absent while the voucher applies, and a usage price's `meteredEntitlementSlug`
+is absent when its entitlement is not user facing.
+`CheckoutSessionClosedError.sessionStatus` is read from the first entry
 of the problem's `errors` too, and is absent when the problem does not name it. Every other
 refusal (`AlreadySubscribed`, `VoucherInvalid`, `SetupSessionIncomplete`,
 `OtherVersionAttached`, `AnonymousCheckoutDisabled`, …) stays a plain `KaitenError`, read by

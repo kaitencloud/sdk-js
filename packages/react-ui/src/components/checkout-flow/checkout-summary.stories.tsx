@@ -110,6 +110,22 @@ export const OverQuota: Story = {
   },
 };
 
+export const OverQuotaUnnamed: Story = {
+  name: "Over the plan's quota, nothing named",
+  // Kaiten 26.12.0 and later name only the entitlements shown to the customer: none, when every
+  // one over the plan is hidden.
+  decorators: [checkoutDecorator({ previewRefusal: "quota_exceeded", quotaSlugs: [] })],
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText(
+        "Your usage is above what this plan includes. Choose a larger plan, or add-ons.",
+        {},
+        SLOW,
+      ),
+    ).toBeInTheDocument();
+  },
+};
+
 export const ProviderDown: Story = {
   name: "The payment provider is down",
   decorators: [checkoutDecorator({ previewRefusal: "unavailable" })],

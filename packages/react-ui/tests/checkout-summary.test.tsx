@@ -185,6 +185,22 @@ test("a plan the instance is over names the entitlements that are, by the name t
   expect(document.querySelector('[data-slot="checkout-summary-lines"]')).toBeNull();
 });
 
+// Kaiten 26.12.0 and later name only the entitlements shown to the customer, and none when every
+// one over the plan is hidden, or when it cannot tell which are.
+test("a quota refusal that names no entitlement says so without an empty list", async () => {
+  const { client } = scripted(() => quotaExceeded());
+  vi.spyOn(client, "getPortal").mockResolvedValue({
+    ...demoPortal(),
+    subscription: null,
+  });
+  await draw(client, { selection: monthly });
+
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Your usage is above what this plan includes. Choose a larger plan, or add-ons.",
+  );
+  expect(document.querySelector('[data-slot="checkout-summary-lines"]')).toBeNull();
+});
+
 test("a provider that is down is a wait with a way to ask again", async () => {
   let down = true;
   const { client, requests } = scripted(() => (down ? providerUnavailable(30) : previewOf(4900)));

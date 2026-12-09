@@ -134,6 +134,11 @@ function ActiveGate({ entitlement, min, threshold, onError, children }: GateProp
  * the gate simply reports everything as allowed. That is what lets a host roll
  * Kaiten out behind a flag without forking each call site.
  *
+ * Under `mode="customer-session"`, from Kaiten 26.12.0 on, the portal lists only the
+ * entitlements marked user facing (`userFacing`, false by default): `Gate` reports any other
+ * one blocked (`not_entitled`) though the customer holds it. Decide such an entitlement from
+ * your backend instead. An older Kaiten lists every entitlement.
+ *
  * ```tsx
  * <Gate entitlement="seats">
  *   {({ blocked, warning, current, limit }) => (

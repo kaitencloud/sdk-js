@@ -53,8 +53,8 @@ from those figures. BOOLEAN/CONFIG boosts retain their supplied values. A note's
 `voucher-parts` describes supplied voucher validation parts, including flag variants and composite
 parts, without redeeming the code. Missing parts have no placeholder.
 
-The added members of `KaitenPortalBillingWords` and `KaitenSubscriptionWords` are optional;
-older packs use the UI's English fallback. All four shipped locales supply them. No existing
+The added members of `KaitenPortalBillingWords` and `KaitenSubscriptionWords`, and
+`KaitenCheckoutWords.quotaExceededUnnamed`, are optional; older packs use the UI's English fallback. All four shipped locales supply them. No existing
 localization member is removed or made required.
 
 ## Versioning policy

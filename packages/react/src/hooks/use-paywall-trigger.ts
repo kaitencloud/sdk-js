@@ -98,6 +98,16 @@ export interface PaywallTriggerResult {
   recommendedAction?: PortalAction;
 }
 
+/**
+ * Whether a paywall should show for an entitlement, and why (`reason`), from the same reading
+ * of the licensing snapshot as `useEntitlementCheck`.
+ *
+ * Under `mode="customer-session"`, from Kaiten 26.12.0 on, the portal lists only the
+ * entitlements marked user facing (`userFacing`, false by default). Any other one answers
+ * `not_entitled` though the customer holds it, and the catalog, whose plans list user-facing
+ * entitlements only, has no plan to offer for it. Decide such an entitlement from your backend,
+ * with a management token, or behind a flag. An older Kaiten lists every entitlement.
+ */
 export function usePaywallTrigger(
   entitlementSlug: string,
   thresholdOrOptions: number | PaywallTriggerOptions = 0.8,

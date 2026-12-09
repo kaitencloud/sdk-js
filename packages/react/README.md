@@ -34,6 +34,14 @@ release that serves the session's `paymentMethodSaved`; an earlier one leaves a 
 as it was. What the client asks of
 the server is in [its README](../client/README.md#kaiten-version).
 
+From Kaiten 26.12.0 on, `mode="customer-session"` sees only the entitlements the vendor marked
+user facing (`userFacing`, which is false by default). `useEntitlementCheck`, `usePaywallTrigger`,
+`Gate`, `Show` and `Paywall` read any other one as not granted, though the customer holds it:
+gate it from your backend, with a management token, or behind a flag
+([Customer session](#customer-session)). An earlier Kaiten lists every entitlement in the
+portal, internal counters included, and the components cannot tell those apart from the rest.
+`mode="authenticated"` reads every entitlement, with its `userFacing`, on any release.
+
 ## Package status
 
 - Import public APIs from `@kaitencloud/react`.
@@ -311,6 +319,15 @@ dependencies to import it. The session goes in `Authorization: Bearer kst_…`, 
   What they gate on is the core's own reading of usage (`status`, `percentageUsed`);
   the styled components of `@kaitencloud/react-ui` colour and word a quota by the
   Kaiten console's rule instead, which counts the allowance of a soft limit.
+- **Only the user-facing entitlements are there, from Kaiten 26.12.0 on.** The portal leaves
+  out every entitlement whose `userFacing` is false, and false is the default, so an
+  entitlement the vendor never marked is missing from the snapshot although the instance
+  holds it. A gate on it fails closed: `useEntitlementCheck` answers `allowed: false`, and
+  `usePaywallTrigger` and `Paywall` answer `not_entitled`, with an upgrade the catalog cannot
+  back, since its plans list user-facing entitlements only. Mark such an entitlement user
+  facing, or decide it where every entitlement is read: your backend, with a management token
+  (`KaitenClient`, [`@kaitencloud/server`](../server)), or a flag. In development the hooks say
+  so in the console. An earlier Kaiten lists every entitlement, internal counters included.
 - **`useCustomer`, `useInstance` and `useLicense` answer nothing.** The portal
   names the customer, the instance and the licence without the ids, audit fields
   and dates those types carry, so the snapshot leaves them `null` rather than
@@ -900,13 +917,13 @@ until it is shown again and the read it then makes fails too.
 Every error a hook hands you, in `error`, in `onError` or by rejection, is the one the
 client threw, with its class and its fields: narrow it with `instanceof`.
 
-| Class                                                   | When                                                                                                      | What it carries                                    |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `QuotaExceededError`                                    | a checkout the plan cannot hold: the instance already uses more than it grants                            | `entitlementSlugs`, the entitlements over the plan |
-| `RateLimitedError`                                      | too many calls: 429                                                                                       | `retryAfterSeconds`                                |
-| `BoundaryPendingError`                                  | a change refused while the billing period that ended is being closed                                      | `retryAfterSeconds`                                |
-| `ProviderUnavailableError`                              | the payment provider could not be reached: 503                                                            | `retryAfterSeconds`                                |
-| `TransactionIdReusedError`, `InvalidTransactionIdError` | a usage report whose `transactionId` (the `Idempotency-Key`) was used for another report, or is malformed | `transactionId`, and `original` for the first      |
+| Class                                                   | When                                                                                                      | What it carries                                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `QuotaExceededError`                                    | a checkout the plan cannot hold: the instance already uses more than it grants                            | `entitlementSlugs`, the entitlements over the plan, the user-facing ones only: possibly none |
+| `RateLimitedError`                                      | too many calls: 429                                                                                       | `retryAfterSeconds`                                                                          |
+| `BoundaryPendingError`                                  | a change refused while the billing period that ended is being closed                                      | `retryAfterSeconds`                                                                          |
+| `ProviderUnavailableError`                              | the payment provider could not be reached: 503                                                            | `retryAfterSeconds`                                                                          |
+| `TransactionIdReusedError`, `InvalidTransactionIdError` | a usage report whose `transactionId` (the `Idempotency-Key`) was used for another report, or is malformed | `transactionId`, and `original` for the first                                                |
 
 All are a `KaitenError`, so `error.status` and `error.code` keep working. The three refusals
 made to be waited out always carry `retryAfterSeconds`: the API's `Retry-After`, or 60 when the

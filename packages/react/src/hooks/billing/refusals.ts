@@ -36,7 +36,10 @@ export interface CheckoutAddonRefusal {
  * about the code.
  */
 export type CheckoutProblem =
-  /** The instance already uses more than the plan grants: the slugs of the entitlements that are over. */
+  /**
+   * The instance already uses more than the plan grants: the slugs of the entitlements that are
+   * over. Possibly empty: Kaiten 26.12.0 and later name only the user-facing ones.
+   */
   | { kind: "quota_exceeded"; entitlementSlugs: string[] }
   /** The customer has no billing email yet, and the checkout needs one. */
   | { kind: "billing_email_required" }

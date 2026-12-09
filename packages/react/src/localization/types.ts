@@ -71,6 +71,12 @@ export interface KaitenCheckoutWords {
   choosePrice: string;
   /** Names the entitlements the instance is over, already joined: "Seats, API calls". */
   quotaExceeded: (names: string) => string;
+  /**
+   * Says the instance is over the plan without naming anything: Kaiten 26.12.0 and later name only
+   * the entitlements shown to the customer, and none when every one over the plan is hidden.
+   * Optional: a pack without it says the English one.
+   */
+  quotaExceededUnnamed?: string;
   unavailable: string;
   error: string;
   /** Shown instead of a flow for a plan with no price to buy. */
