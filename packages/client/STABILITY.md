@@ -39,7 +39,11 @@ versions and changelogs are never rewritten.
   1.1.0 is the exception: it removed `MeterType` and the `Entitlement.meterType`
   field it typed, which the API never returned, and the changelog says so.
 - Add a member, optional or not, to an interface you implement, such as
-  `KaitenClientLike`: see below.
+  `KaitenClientLike`: see below. 2.2.0 is the exception: `KaitenClientLike`
+  gained the optional `getInstanceEntitlementResourceUsage`, which
+  `useUsage(slug, { resourceKey })` reads one resource with. An implementation
+  without it still satisfies the interface, and that read then sends nothing and
+  says why on `error`. The changelog says so.
 - Narrow a type you pass in, or widen a **closed** union the SDK returns, with
   one exception: a correction that names a value the API already sends and the
   client already passed through. `EntitlementType` gained `NUMBER_AI_CREDIT` that
@@ -54,7 +58,8 @@ versions and changelogs are never rewritten.
 
 `KaitenClientLike` is the seam you implement — a fake, a cache, an SSR client.
 Its current management methods are `getCatalog`, `getLicensingSnapshot` and
-`reportUsage`. The 2.0 policy removes all flag evaluation members; no alias remains.
+`reportUsage`, and the optional `getInstanceEntitlementResourceUsage` since 2.2.0
+(see [What it never does](#what-it-never-does)). The 2.0 policy removes all flag evaluation members; no alias remains.
 Within a major, a new required member would break every implementation, and an
 optional one would let a consumer call a method an implementation silently lacks.
 
