@@ -478,7 +478,8 @@ The committed `-linux` baselines are rendered only in the Playwright container C
 uses: sub-pixel anti-aliasing differs by CPU architecture, OS and font stack. After an
 intentional UI change, run `vp run baselines:update` from the repository root. It
 dispatches the **Update visual baselines** workflow on your branch, which commits
-the new baselines back to it.
+the new baselines back to it. It rewrites every baseline, not only those that fail, so
+what is committed is what CI renders, down to the pixels the threshold forgives.
 
 ### Adding or removing stories
 

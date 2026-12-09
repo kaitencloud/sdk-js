@@ -49,6 +49,18 @@ function portalWith(
 
 const visa = { status: "ACTIVE", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030 };
 
+/**
+ * End a story that pressed the card's button with the focus on the page, so that its picture
+ * shows the card and not the keyboard's place.
+ *
+ * The button keeps the focus while its request runs and once it is answered, as a keyboard user
+ * needs, so it would draw its focus ring in the picture of every story that pressed it.
+ * `KeepsTheKeyboardsPlace` checks that focus; the stories that end here set it aside.
+ */
+function blurFocus(canvasElement: HTMLElement) {
+  (canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur();
+}
+
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -118,6 +130,7 @@ export const SentToTheProvider: Story = {
     await expect(args.navigate).toHaveBeenCalledWith(
       expect.stringMatching(/^https:\/\/checkout\.stripe\.test\//),
     );
+    blurFocus(canvasElement);
   },
 };
 
@@ -149,6 +162,7 @@ export const ProviderDown: Story = {
     await expect(
       await canvas.findByText(/The payment provider can't be reached/, {}, SLOW),
     ).toBeInTheDocument();
+    blurFocus(canvasElement);
   },
 };
 
