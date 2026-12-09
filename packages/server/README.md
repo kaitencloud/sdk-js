@@ -184,10 +184,11 @@ with the counter before and after it and the limit in force. Three generated ope
 that history, and the SDK adds no helper over them:
 
 - `Instances.listUsageReports` pages one instance's entitlement, oldest report first: `afterSeq`
-  (the `nextAfterSeq` of the previous page), `limit` (500 at most), `from`, `to`, and
-  `transactionId` to find the report sent under a key (the `Idempotency-Key` it carried).
+  (the `nextAfterSeq` of the previous page), `limit` (500 at most), `from`, `to`,
+  `transactionId` to find the report sent under a key (the `Idempotency-Key` it carried), and
+  `resourceKey` to keep the reports of one resource of an entitlement that counts per resource.
 - `Instances.exportUsageReports` streams the same reports as CSV, or as NDJSON with
-  `format: "json"`, over at most 366 days.
+  `format: "json"`, over at most 366 days. It takes `resourceKey` too.
 - `Instances.exportOrganizationUsageReports` streams the reports of the whole organization,
   across instances and entitlements, over at most 31 days. `instanceSlug`, `entitlementSlug`
   or their ids narrow it.
@@ -235,6 +236,25 @@ await pipeline(
   Readable.fromWeb(all as unknown as ReadableStream),
   createWriteStream("usage.ndjson"),
 );
+```
+
+On an entitlement that counts per resource, each report carries the `resourceKey` it counted
+for (the `resource_key` column of a CSV export), and the reports of one resource keep the pair's
+`reportSeq`, so they are not contiguous in it. A `resourceKey` that names no resource matches
+nothing. The filter needs Kaiten 26.12.0 or later: an earlier release does not know the
+parameter, and a server that ignores it answers every report of the entitlement.
+
+When the object a resource counted for is deleted in your product, forget its counter: it
+stops counting toward the ceiling of resources of the instance (10000 by default), past which a
+report that opens a new resource is refused with `ReportEntitlementUsageMetric.ResourceLimitReached`.
+Its past reports stay in this history. The API answers 204 whether or not a counter existed.
+
+```ts
+await Instances.deleteEntitlementResource({
+  client,
+  throwOnError: true,
+  path: { instanceSlug, entitlementSlug: "seats-per-workspace", resourceKey: `workspace:${id}` },
+});
 ```
 
 The contract types the body of an export as text; `parseAs: "stream"` returns the stream

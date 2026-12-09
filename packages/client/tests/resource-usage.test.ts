@@ -425,3 +425,192 @@ describe("the testing double", () => {
     ).resolves.toMatchObject({ value: { type: "number", value: 0 } });
   });
 });
+
+describe("forgetting a resource", () => {
+  test("deleteResource forgets the resource's counter, on its own route", async () => {
+    const { client, requests } = server(() => new Response(null, { status: 204 }));
+
+    await expect(
+      client.usage.deleteResource("acme-prod", "workspace-seats", "ws:42"),
+    ).resolves.toBeUndefined();
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.request.method).toBe("DELETE");
+    expect(pathOf(requests[0]!.request)).toBe(
+      "/instances/acme-prod/entitlements/workspace-seats/resources/ws:42",
+    );
+  });
+
+  test("refuses a key the API would refuse, before anything is sent", async () => {
+    const { client, requests } = server(() => new Response(null, { status: 204 }));
+
+    await expect(
+      client.deleteInstanceEntitlementResource("acme-prod", "workspace-seats", ".."),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "DeleteEntitlementResource.InvalidResourceKey",
+    });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("a refusal of the API keeps its code", async () => {
+    const { client } = server(() =>
+      json(
+        {
+          title: "Not per resource",
+          status: 422,
+          code: "DeleteEntitlementResource.NotPerResource",
+        },
+        422,
+      ),
+    );
+
+    const error = await client.usage
+      .deleteResource("acme-prod", "seats", "ws:42")
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(KaitenError);
+    expect(error).toMatchObject({ status: 422, code: "DeleteEntitlementResource.NotPerResource" });
+  });
+});
+
+describe("the testing double's resources", () => {
+  async function doubleWith(
+    limitScope: "INSTANCE" | "RESOURCE" | undefined,
+    resources?: Record<string, Record<string, number>>,
+  ) {
+    const { createMockKaitenClient, demoSnapshot } = await import("../src/testing/index.ts");
+    const snapshot = demoSnapshot();
+    return createMockKaitenClient({
+      snapshot: {
+        ...snapshot,
+        entitlements: snapshot.entitlements.map((each) =>
+          each.slug === "seats" && limitScope ? { ...each, limitScope } : each,
+        ),
+      },
+      ...(resources ? { resources } : {}),
+    });
+  }
+  const seatsOf = (client: { snapshot: { entitlements: { slug: string }[] } }) =>
+    client.snapshot.entitlements.find((each) => each.slug === "seats");
+  const onResource = (resourceKey?: string) => ({
+    value: { type: "number" as const, value: 1 },
+    behavior: "append" as const,
+    ...(resourceKey === undefined ? {} : { resourceKey }),
+  });
+
+  test("seeds counters, and reads the entitlement as the highest of them", async () => {
+    const client = await doubleWith("RESOURCE", { seats: { "ws-a": 4, "ws-b": 50 } });
+
+    expect(seatsOf(client)).toMatchObject({
+      currentValue: { type: "number", value: 50 },
+      resources: { count: 2, atLimit: 1 },
+    });
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-a"),
+    ).resolves.toMatchObject({ value: { type: "number", value: 4 } });
+  });
+
+  test("lists the resources in key order, a page at a time", async () => {
+    const client = await doubleWith("RESOURCE", { seats: { "ws-c": 3, "ws-a": 1, "ws-b": 2 } });
+
+    const first = await client.listInstanceEntitlementResources("acme-production", "seats", {
+      limit: 2,
+    });
+    expect(first.items.map((item) => [item.resourceKey, item.value.value])).toEqual([
+      ["ws-a", 1],
+      ["ws-b", 2],
+    ]);
+    expect(first.hasMore).toBe(true);
+
+    const second = await client.listInstanceEntitlementResources("acme-production", "seats", {
+      cursor: first.nextCursor,
+      limit: 2,
+    });
+    expect(second.items.map((item) => item.resourceKey)).toEqual(["ws-c"]);
+    expect(second).toMatchObject({ hasMore: false });
+    expect(second.nextCursor).toBeUndefined();
+  });
+
+  test("forgets a resource, and reads the entitlement as the highest counter left; twice is safe", async () => {
+    const client = await doubleWith("RESOURCE", { seats: { "ws-a": 4, "ws-b": 50 } });
+
+    await client.deleteInstanceEntitlementResource("acme-production", "seats", "ws-b");
+    await client.deleteInstanceEntitlementResource("acme-production", "seats", "ws-b");
+
+    expect(seatsOf(client)).toMatchObject({
+      currentValue: { type: "number", value: 4 },
+      resources: { count: 1, atLimit: 0 },
+    });
+    const page = await client.listInstanceEntitlementResources("acme-production", "seats");
+    expect(page.items.map((item) => item.resourceKey)).toEqual(["ws-a"]);
+    // Reporting for it again starts a new counter at zero.
+    await expect(
+      client.reportUsage("acme-production", "seats", onResource("ws-b")),
+    ).resolves.toMatchObject({ value: { type: "number", value: 1 } });
+  });
+
+  test("refuses a report without a resourceKey on an entitlement that counts per resource", async () => {
+    const client = await doubleWith("RESOURCE");
+
+    await expect(
+      client.reportUsage("acme-production", "seats", onResource()),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "ReportEntitlementUsageMetric.ResourceKeyRequired",
+    });
+    expect(client.usageReports).toHaveLength(0);
+  });
+
+  test("refuses a resource on an entitlement that counts per instance", async () => {
+    const client = await doubleWith("INSTANCE");
+
+    await expect(
+      client.reportUsage("acme-production", "seats", onResource("ws-a")),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "ReportEntitlementUsageMetric.ResourceKeyNotAllowed",
+    });
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-a"),
+    ).rejects.toMatchObject({ code: "GetEntitlementResourceUsage.NotPerResource" });
+    await expect(
+      client.listInstanceEntitlementResources("acme-production", "seats"),
+    ).rejects.toMatchObject({ code: "ListEntitlementResources.NotPerResource" });
+    await expect(
+      client.deleteInstanceEntitlementResource("acme-production", "seats", "ws-a"),
+    ).rejects.toMatchObject({ code: "DeleteEntitlementResource.NotPerResource" });
+    expect(client.usageReports).toHaveLength(0);
+  });
+
+  test("refuses a key outside the API's format, as the client does", async () => {
+    const client = await doubleWith(undefined);
+
+    await expect(
+      client.reportUsage("acme-production", "seats", onResource("ws/1")),
+    ).rejects.toMatchObject({ code: "ReportEntitlementUsageMetric.InvalidResourceKey" });
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", ".."),
+    ).rejects.toMatchObject({ code: "GetEntitlementResourceUsage.InvalidResourceKey" });
+  });
+
+  test("an entitlement nothing describes takes a resource, then counts per resource", async () => {
+    const client = await doubleWith(undefined);
+
+    await client.reportUsage("acme-production", "seats", onResource("ws-a"));
+
+    await expect(
+      client.reportUsage("acme-production", "seats", onResource()),
+    ).rejects.toMatchObject({ code: "ReportEntitlementUsageMetric.ResourceKeyRequired" });
+  });
+
+  test("the counters outlive a new snapshot, as resources outlive a licence change", async () => {
+    const { demoSnapshot } = await import("../src/testing/index.ts");
+    const client = await doubleWith("RESOURCE", { seats: { "ws-a": 4 } });
+
+    client.setSnapshot(demoSnapshot());
+
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-a"),
+    ).resolves.toMatchObject({ value: { type: "number", value: 4 } });
+  });
+});

@@ -813,6 +813,18 @@ export interface ResolvedEntitlement extends EntitlementPresentation {
    */
   usageWindowUnknown?: boolean;
   /**
+   * What the limit applies to: `INSTANCE`, one counter for the whole instance,
+   * or `RESOURCE`, one counter per resource (a workspace, a project), each
+   * measured against the limit. A report on a `RESOURCE` entitlement needs a
+   * `resourceKey`, and one on an `INSTANCE` entitlement must not carry one.
+   *
+   * The snapshot's read paths do not carry it yet: it is set by fixtures, such
+   * as those given to the testing double, which decides on it what to refuse.
+   * Read its absence as "not known", never as `INSTANCE`; `resources` being set
+   * says `RESOURCE` as well. Open: more may come.
+   */
+  limitScope?: "INSTANCE" | "RESOURCE" | (string & {});
+  /**
    * On an entitlement that counts per resource (`limitScope: "RESOURCE"`): how
    * many resources of the instance hold a counter, and how many of them have
    * reached the limit. `currentValue` is then the highest of those counters

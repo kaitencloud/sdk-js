@@ -13,6 +13,7 @@ import {
   getLicenseEntitlements,
   getLicenses,
   getEntitlementResourceUsageMetrics,
+  deleteEntitlementResource,
   listCustomers,
   listEntitlementResources,
   reportEntitlementResourceUsageMetric,
@@ -47,6 +48,7 @@ import { KaitenTransport } from "../core/index.ts";
 import { createModelsModule, createConversionRulesModule } from "../ai/catalog.ts";
 import type { KaitenModelsModule, KaitenConversionRulesModule } from "../ai/catalog.ts";
 import { createAiModule } from "../ai/module.ts";
+import { assertResourceKey } from "./resource-key.ts";
 import type { KaitenAiModule } from "../ai/module.ts";
 import { LICENSING_CATALOG_QUERY, LICENSING_SNAPSHOT_QUERY } from "../graphql/documents.ts";
 import type {
@@ -166,6 +168,16 @@ export interface KaitenUsageModule {
     entitlementSlug: string,
     options?: ListEntitlementResourcesOptions,
   ) => Promise<PageEntitlementResource>;
+  /**
+   * Forgets one resource's counter, on an entitlement that counts per resource,
+   * once the object it counted for is deleted in your product: see
+   * {@link KaitenClient.deleteInstanceEntitlementResource}.
+   */
+  deleteResource: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ) => Promise<void>;
 }
 
 /** A page of {@link KaitenUsageModule.listResources}. */
@@ -436,29 +448,6 @@ function reportBody(input: ReportUsageInput): ReportEntitlementUsageMetricData["
   return body;
 }
 
-/**
- * Refuses a `resourceKey` the API would refuse, before the request leaves, with
- * the problem the API answers (`code` is the operation's `InvalidResourceKey`).
- * It is a path segment, and `.` or `..` would not reach the API as one: the
- * URL resolves them, and a report for `..` would land on the entitlement's own
- * counter. A value that is not a string is a programming error, a `TypeError`.
- */
-function assertResourceKey(key: unknown, code: string): asserts key is string {
-  if (typeof key !== "string") {
-    throw new TypeError(`Kaiten: resourceKey must be a string (received ${typeof key}).`);
-  }
-  if (TRANSACTION_ID_PATTERN.test(key) && key !== "." && key !== "..") return;
-  const message =
-    "resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'";
-  throw new KaitenError({
-    title: "Invalid resourceKey",
-    status: 422,
-    detail: `${message}. It was refused before the request was sent.`,
-    code,
-    errors: [{ location: "path.resourceKey", message, value: key }],
-  });
-}
-
 /** The API's answer to a snapshot query against a Kaiten that predates per-resource entitlements. */
 const UNKNOWN_RESOURCES_FIELD = /Cannot query field "resources" on type "EntitlementUsage"/;
 
@@ -602,6 +591,8 @@ export class KaitenClient implements KaitenClientLike {
         this.getInstanceEntitlementResourceUsage(instanceSlug, entitlementSlug, resourceKey),
       listResources: (instanceSlug, entitlementSlug, options) =>
         this.listInstanceEntitlementResources(instanceSlug, entitlementSlug, options),
+      deleteResource: (instanceSlug, entitlementSlug, resourceKey) =>
+        this.deleteInstanceEntitlementResource(instanceSlug, entitlementSlug, resourceKey),
     };
 
     this.ai = createAiModule(this.transport);
@@ -1333,6 +1324,40 @@ export class KaitenClient implements KaitenClientLike {
           query: { cursor: options.cursor, limit: options.limit },
         }),
       `listInstanceEntitlementResources(${instanceSlug}, ${entitlementSlug})`,
+    );
+  }
+
+  /**
+   * Forgets one resource's counter, on an entitlement that counts per resource,
+   * when the object it counted for is deleted in your product: a workspace, a
+   * project. The resource stops counting toward the ceiling of resources an
+   * entitlement may count on an instance (`KAITEN_USAGE_MAX_RESOURCES`, 10000 by
+   * default, past which a report that opens a new resource answers 422
+   * `ReportEntitlementUsageMetric.ResourceLimitReached`), and the entitlement's
+   * usage becomes the highest counter among the resources left. Its past
+   * reports stay in the usage history.
+   *
+   * Safe to repeat: the API answers 204 whether or not the resource held a
+   * counter, and announces the deletion (`resource_deleted`) only when it did.
+   * Reporting for the resource again starts a new counter at zero. Needs
+   * `write:instances`. An entitlement that counts per instance answers 422
+   * `DeleteEntitlementResource.NotPerResource`, and a `resourceKey` the API
+   * would refuse is refused before anything is sent.
+   */
+  async deleteInstanceEntitlementResource(
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ): Promise<void> {
+    assertResourceKey(resourceKey, "DeleteEntitlementResource.InvalidResourceKey");
+    // A 204 has no body: the answer is that it was done, not a value.
+    await this.transport.run(
+      (client) =>
+        deleteEntitlementResource({
+          client,
+          path: { instanceSlug, entitlementSlug, resourceKey },
+        }),
+      `deleteInstanceEntitlementResource(${instanceSlug}, ${entitlementSlug}, ${resourceKey})`,
     );
   }
 
