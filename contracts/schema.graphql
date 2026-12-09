@@ -151,6 +151,26 @@ enum ChargeOnErrorPolicy {
 }
 
 """
+What one source of a combined entitlement reads on its own, before its weight:
+the detail of the sum.
+"""
+type CombinedSourceUsage {
+  entitlementSlug: String!
+
+  """The source's own effective limit; -1 means unlimited."""
+  limit: Float!
+
+  """The source's own usage in its current window."""
+  usage: Float!
+
+  """
+  The rate one unit of the source is worth in the combined entitlement, an exact
+  decimal string.
+  """
+  weight: String!
+}
+
+"""
 Component represents a software component, optionally included in releases.
 """
 type Component {
@@ -322,6 +342,13 @@ type Entitlement {
   """
   icon: String
   id: UUID!
+
+  """
+  What the limit applies to (NUMBER family only; null for BOOLEAN and CONFIG).
+  A RESOURCE entitlement counts per resource, and its usage reads as its
+  highest counter. A combined entitlement is always INSTANCE. Immutable.
+  """
+  limitScope: EntitlementLimitScope
   name: String!
 
   """
@@ -350,6 +377,13 @@ type Entitlement {
   """
   saleUnitSingular: String
   slug: String!
+
+  """
+  What a COMBINED_USAGE entitlement sums, each source with its weight. Null for
+  any other entitlement. A source counts per instance (limitScope INSTANCE):
+  an entitlement that counts per resource cannot be one.
+  """
+  sources: [EntitlementSource!]
   type: EntitlementType
 
   """
@@ -361,6 +395,12 @@ type Entitlement {
   Singular label of the base unit this entitlement is measured in (NUMBER only).
   """
   unitSingular: String
+
+  """
+  Where the usage comes from (NUMBER and NUMBER_AI_CREDIT only; null for
+  BOOLEAN and CONFIG). Immutable.
+  """
+  usageSource: UsageSource
 
   """
   Whether this entitlement is displayed in customer-facing components
@@ -437,6 +477,16 @@ type EntitlementGroupSummary {
   slug: String!
 }
 
+"""
+What an entitlement's limit applies to: the instance as a whole (one counter per
+instance), or each resource the instance holds a counter for (one counter per
+resource, every one measured against the same limit).
+"""
+enum EntitlementLimitScope {
+  INSTANCE
+  RESOURCE
+}
+
 """A cursor-paginated page of entitlements."""
 type EntitlementPage {
   """Whether more rows exist beyond this page."""
@@ -468,6 +518,20 @@ enum EntitlementResetPeriod {
   YEAR
 }
 
+"""
+One source of a combined entitlement: the entitlement whose usage it sums, and
+the rate one unit of that usage is worth.
+"""
+type EntitlementSource {
+  entitlementSlug: String!
+
+  """
+  Conversion rate, an exact decimal string: one unit of the source is worth this
+  many units of the combined entitlement.
+  """
+  weight: String!
+}
+
 """Entitlement type enumeration"""
 enum EntitlementType {
   BOOLEAN
@@ -479,7 +543,9 @@ enum EntitlementType {
 """
 Current usage of an entitlement on an instance. One row per license grant:
 NUMBER entitlements carry the accumulated usage (zeroed when nothing has been
-reported yet); other types carry the license value.
+reported yet); other types carry the license value. A combined entitlement
+(COMBINED_USAGE) has one too, as soon as one of its sources is granted: the
+weighted sum of its sources', computed when read.
 """
 type EntitlementUsage {
   """
@@ -515,13 +581,50 @@ type EntitlementUsage {
   contribute, as the REST gauge read returns it.
   """
   provenance: Map
+
+  """
+  The resource this usage counts. Null on an entitlement's own usage, which is
+  the only usage this type carries today.
+  """
+  resourceKey: String
+
+  """
+  Only on a RESOURCE entitlement: value is its highest counter and limit the
+  limit of each resource; this says how many resources hold a counter and how
+  many have reached the limit.
+  """
+  resources: EntitlementUsageResources
   source: EntitlementUsageSource!
+
+  """
+  A combined entitlement's sources the instance is granted, each with its own
+  usage and limit before its weight. Null for any other entitlement.
+  """
+  sources: [CombinedSourceUsage!]
 
   """
   Typed usage value. Shapes: {type:"number",value:N,event_count:C},
   {type:"boolean",value:B}, {type:"object",value:{...}}
   """
   value: Map!
+}
+
+"""
+The counters behind a RESOURCE entitlement's usage, which its value (the
+highest of them) hides.
+"""
+type EntitlementUsageResources {
+  """
+  How many of them have reached the limit in their current usage window; 0
+  when the limit is unlimited.
+  """
+  atLimit: Int!
+
+  """
+  How many resources hold a counter for this entitlement on this instance,
+  whatever their usage window.
+  """
+  count: Int!
 }
 
 """Where an entitlement of an instance comes from."""
@@ -683,6 +786,13 @@ type License {
   conversionRules(status: ConversionRuleStatus): [ConversionRule!]!
   description: String!
 
+  """
+  The notes on this version's cells, one per entitlement that has one, ordered
+  by entitlement slug: what GET /licenses/{slug}/entitlement-notes returns.
+  Read in one query for every version of a page.
+  """
+  entitlementNotes: [LicenseEntitlementNote!]!
+
   """Entitlements granted by this license"""
   entitlements: [LicenseEntitlement!]!
 
@@ -827,6 +937,37 @@ type LicenseEntitlement {
   {type:"boolean",value:B}, {type:"object",value:{...}}
   """
   value: Map!
+}
+
+"""
+A working note on one cell of a license version -- the version and one
+entitlement -- for whoever designs the catalogue: a text, and whether the cell
+is still to decide. It sits beside the grant and grants nothing: no instance
+reads it. To decide exists on a DRAFT version only, never on a cell the version
+grants, and a version with a cell to decide is not published.
+"""
+type LicenseEntitlementNote {
+  createdAt: Time!
+
+  """Who first wrote a note on this cell."""
+  createdBy: User!
+
+  """Slug of the entitlement the note is about."""
+  entitlementSlug: String!
+
+  """
+  The note's text, at most 500 characters; empty when the cell is only marked to decide.
+  """
+  note: String!
+
+  """Whether the cell is still to decide."""
+  toDecide: Boolean!
+  updatedAt: Time!
+
+  """
+  Who last changed the note or its mark, a new grant clearing the mark included.
+  """
+  updatedBy: User!
 }
 
 """
@@ -1360,6 +1501,24 @@ enum TrialEndWithoutPaymentMethod {
 
 """Custom scalar for UUIDs"""
 scalar UUID
+
+"""
+Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from.
+"""
+enum UsageSource {
+  """
+  The vendor's code reports it, and Kaiten folds each report with the
+  aggregation method. The default.
+  """
+  CALCULATED_USAGE
+
+  """
+  The weighted sum of the usage of other entitlements, its sources, computed
+  when it is read, for display only: nothing is stored for it and nothing is
+  enforced on it.
+  """
+  COMBINED_USAGE
+}
 
 """A user reference (id + name)"""
 type User {

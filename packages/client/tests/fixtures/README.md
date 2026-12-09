@@ -95,6 +95,9 @@ The `510ec73aa` sync likewise adds nullable price members and the three subscrip
 members (`incompleteExpiresAt`, `canceledAt`, `cancellationReason`) with `null` for these scenarios.
 The bare completed payment method now carries its five required nullable labels/date, all `null`.
 
+The sync to Kaiten `75b2d4b6` adds the portal entitlements' required `resources` by hand, `null` on
+every one: none of these recorded entitlements counts per resource.
+
 The redemption of a code (`POST /public/session/vouchers/redeem`) is written by hand, from the
 route's use case and checked against the contract's `SessionRedemption` and `Problem`: `redemption` (a
 price voucher, applied from the next invoice) and `redemptionBoost` (a boost with an end), and the five
