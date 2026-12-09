@@ -185,6 +185,9 @@ import type {
   DeleteEntitlementGroupData,
   DeleteEntitlementGroupErrors,
   DeleteEntitlementGroupResponses,
+  DeleteEntitlementResourceData,
+  DeleteEntitlementResourceErrors,
+  DeleteEntitlementResourceResponses,
   DeleteEntitlementResponses,
   DeleteFeatureFlagData,
   DeleteFeatureFlagErrors,
@@ -320,6 +323,9 @@ import type {
   GetEntitlementGroupUsageData,
   GetEntitlementGroupUsageErrors,
   GetEntitlementGroupUsageResponses,
+  GetEntitlementResourceUsageMetricsData,
+  GetEntitlementResourceUsageMetricsErrors,
+  GetEntitlementResourceUsageMetricsResponses,
   GetEntitlementResponses,
   GetEntitlementsUsageMetricsData,
   GetEntitlementsUsageMetricsErrors,
@@ -354,6 +360,9 @@ import type {
   GetLicenseData,
   GetLicenseEntitlementData,
   GetLicenseEntitlementErrors,
+  GetLicenseEntitlementNotesData,
+  GetLicenseEntitlementNotesErrors,
+  GetLicenseEntitlementNotesResponses,
   GetLicenseEntitlementResponses,
   GetLicenseEntitlementsData,
   GetLicenseEntitlementsErrors,
@@ -459,6 +468,9 @@ import type {
   ListEntitlementGroupsData,
   ListEntitlementGroupsErrors,
   ListEntitlementGroupsResponses,
+  ListEntitlementResourcesData,
+  ListEntitlementResourcesErrors,
+  ListEntitlementResourcesResponses,
   ListEntitlementsData,
   ListEntitlementsErrors,
   ListEntitlementsResponses,
@@ -582,6 +594,9 @@ import type {
   ReorderMetadataFieldsData,
   ReorderMetadataFieldsErrors,
   ReorderMetadataFieldsResponses,
+  ReportEntitlementResourceUsageMetricData,
+  ReportEntitlementResourceUsageMetricErrors,
+  ReportEntitlementResourceUsageMetricResponses,
   ReportEntitlementUsageMetricData,
   ReportEntitlementUsageMetricErrors,
   ReportEntitlementUsageMetricResponses,
@@ -693,6 +708,9 @@ import type {
   UpdateLicenseData,
   UpdateLicenseEntitlementData,
   UpdateLicenseEntitlementErrors,
+  UpdateLicenseEntitlementNotesData,
+  UpdateLicenseEntitlementNotesErrors,
+  UpdateLicenseEntitlementNotesResponses,
   UpdateLicenseEntitlementResponses,
   UpdateLicenseErrors,
   UpdateLicenseFamilyData,
@@ -2692,7 +2710,7 @@ export const listEntitlements = <ThrowOnError extends boolean = false>(
 /**
  * Create a new entitlement
  *
- * Create a new entitlement with the provided details
+ * Create a new entitlement with the provided details. A NUMBER entitlement can be combined (usageSource COMBINED_USAGE): the weighted sum of the usage of at least two other entitlements, its sources, computed when it is read and for display only. Its sources must be NUMBER or NUMBER_AI_CREDIT entitlements that are not combined themselves and do not count per resource (limitScope INSTANCE, as one counter per resource cannot be summed into one for the instance), aggregated by SUM or COUNT, on the same resetPeriod and resetAnchor as each other (lifetime included), which the combined entitlement takes: leave out its own resetPeriod and resetAnchor, or send that window. A combined entitlement counts per instance itself: leave out limitScope or send INSTANCE, and RESOURCE is refused with a 422. A 422 names what a source or its weight breaks.
  */
 export const createEntitlement = <ThrowOnError extends boolean = false>(
   options: Options<CreateEntitlementData, ThrowOnError>,
@@ -2720,7 +2738,7 @@ export const createEntitlement = <ThrowOnError extends boolean = false>(
 /**
  * Delete an entitlement
  *
- * Delete an entitlement by its slug. Its usage is deleted with it. An entitlement that a license or an add-on still grants, a license or an add-on price still meters, or a voucher boost still grants is refused with a 409 that counts each: remove the grants first. A price and a voucher boost are never deleted, so the entitlement they hold stays.
+ * Delete an entitlement by its slug. Its usage is deleted with it. An entitlement that a license or an add-on still grants, a license or an add-on price still meters, a voucher boost still grants, or a combined entitlement still sums as one of its sources is refused with a 409 that counts each and names the combined entitlements: remove the grants and the sources first. A combined entitlement is deleted like any other, with its sources' links. A price and a voucher boost are never deleted, so the entitlement they hold stays.
  */
 export const deleteEntitlement = <ThrowOnError extends boolean = false>(
   options: Options<DeleteEntitlementData, ThrowOnError>,
@@ -2764,7 +2782,7 @@ export const getEntitlement = <ThrowOnError extends boolean = false>(
 /**
  * Update an entitlement
  *
- * Update an existing entitlement with the provided details
+ * Update an existing entitlement with the provided details. A combined entitlement (usageSource COMBINED_USAGE) replaces its sources and weights as a whole, and a PUT without them is refused: the sources and weights can be edited, usageSource cannot. A source is checked as on creation, and one that counts per resource (limitScope RESOURCE) is refused with a 422: a combined entitlement sums counters that apply to the whole instance. It counts per instance itself, and limitScope cannot be edited either. Changing them re-values the present: the usage and the limit every instance reads change at once, the current window included. A combined entitlement takes its resetPeriod and resetAnchor from its sources: unlike any other entitlement, a PUT of one leaves them out, or sends exactly the window its sources share. A PUT that moves the sources to another window moves its window with them, and is refused with a 422 if it still sends the old pair. Adopting a reset period on an entitlement that is a source is refused: remove it from the combined entitlement first. While AI is off, a credit pool the combined entitlement already sums can still be named again at the weight it has; adding one, or changing its weight, answers AIUsage.Disabled.
  */
 export const updateEntitlement = <ThrowOnError extends boolean = false>(
   options: Options<UpdateEntitlementData, ThrowOnError>,
@@ -3566,6 +3584,118 @@ export const getEntitlementsUsageMetrics = <ThrowOnError extends boolean = false
   });
 
 /**
+ * List the resources that hold a counter for an entitlement
+ *
+ * Returns a cursor-paginated page of the resources of an entitlement whose limitScope is RESOURCE that hold a counter on the instance, in resourceKey order (bytewise). Each carries its counter in the current usage window: zero when its last report was in a window that has since closed. The limit every one of them is measured against is the entitlement's own, read on getEntitlementUsageMetrics, with how many resources there are and how many have reached it. A resource a report has not created, or that was deleted, is not listed. The entitlement need not be granted to the instance any more: resources outlive a licence change. An entitlement whose limitScope is INSTANCE answers 422 ListEntitlementResources.NotPerResource.
+ */
+export const listEntitlementResources = <ThrowOnError extends boolean = false>(
+  options: Options<ListEntitlementResourcesData, ThrowOnError>,
+): RequestResult<ListEntitlementResourcesResponses, ListEntitlementResourcesErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    ListEntitlementResourcesResponses,
+    ListEntitlementResourcesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources",
+    ...options,
+  });
+
+/**
+ * Forget one resource of an entitlement
+ *
+ * Forgets the counter of one resource of an entitlement whose limitScope is RESOURCE, when the object it counted for is deleted in the vendor's product: the resource no longer counts toward the ceiling of resources, and the entitlement's usage is its highest counter among the resources that are left. The resource's past reports stay in the usage history, which gains no row; an INSTANCE_ENTITLEMENT_RESOURCE_DELETED event announces the deletion. It answers 204 whether or not the resource held a counter, and then publishes nothing: deleting twice is safe. Reporting for the resource again starts a new counter at zero. The entitlement need not be granted to the instance any more. An entitlement whose limitScope is INSTANCE answers 422 DeleteEntitlementResource.NotPerResource.
+ */
+export const deleteEntitlementResource = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteEntitlementResourceData, ThrowOnError>,
+): RequestResult<
+  DeleteEntitlementResourceResponses,
+  DeleteEntitlementResourceErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteEntitlementResourceResponses,
+    DeleteEntitlementResourceErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}",
+    ...options,
+  });
+
+/**
+ * Get one resource's usage metrics for an instance
+ *
+ * Retrieve one resource's usage against the limit of an entitlement whose limitScope is RESOURCE: value is the resource's counter in the current usage window, limit the entitlement's, and resourceKey names the resource. A resource nothing was reported for reads 0, so that a check before creating one works. The entitlement must be granted to the instance, as for getEntitlementUsageMetrics, which reads the entitlement's own usage: its highest counter. An entitlement whose limitScope is INSTANCE answers 422 GetEntitlementResourceUsage.NotPerResource.
+ */
+export const getEntitlementResourceUsageMetrics = <ThrowOnError extends boolean = false>(
+  options: Options<GetEntitlementResourceUsageMetricsData, ThrowOnError>,
+): RequestResult<
+  GetEntitlementResourceUsageMetricsResponses,
+  GetEntitlementResourceUsageMetricsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetEntitlementResourceUsageMetricsResponses,
+    GetEntitlementResourceUsageMetricsErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}/usage",
+    ...options,
+  });
+
+/**
+ * Report usage for one resource of an entitlement
+ *
+ * Report a usage metric for one resource of an entitlement whose limitScope is RESOURCE: one counter per resource of the instance, each measured against the entitlement's limit. Same body, headers and answers as reportEntitlementUsageMetric, with the counter, the limit gate and the usage window those of the resource: the answer's value is the resource's counter and its resourceKey names it. A resource needs no declaring; its first accepted report creates its counter, and a refused one creates nothing. A report that would open a resource past the ceiling of resources an entitlement may count on an instance (KAITEN_USAGE_MAX_RESOURCES, 10000 by default) answers 422 ReportEntitlementUsageMetric.ResourceLimitReached. An entitlement whose limitScope is INSTANCE answers 422 ReportEntitlementUsageMetric.ResourceKeyNotAllowed, except a combined entitlement (usageSource COMBINED_USAGE): it counts per instance too, but has no counter to report on, and answers 422 ReportEntitlementUsageMetric.EntitlementIsCombined, here as on the entitlement's own route. Only numeric values are accepted here: an AI credit pool counts per instance. Add and remove with append and 1 and -1; set writes the absolute count, which corrects a drift. Each resource closes its own usage windows, on its own next report: the USAGE_PERIOD_ROLLED_OVER events of an entitlement therefore grow with the number of resources times the number of windows, above all for HOUR and DAY periods.
+ */
+export const reportEntitlementResourceUsageMetric = <ThrowOnError extends boolean = false>(
+  options: Options<ReportEntitlementResourceUsageMetricData, ThrowOnError>,
+): RequestResult<
+  ReportEntitlementResourceUsageMetricResponses,
+  ReportEntitlementResourceUsageMetricErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    ReportEntitlementResourceUsageMetricResponses,
+    ReportEntitlementResourceUsageMetricErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}/usage",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Get entitlement usage metrics for an instance
  *
  * Retrieve the usage metrics for a specific entitlement in a given instance
@@ -3596,7 +3726,7 @@ export const getEntitlementUsageMetrics = <ThrowOnError extends boolean = false>
 /**
  * Report entitlement usage metric for an instance
  *
- * Report a usage metric for a specific entitlement in a given instance, with optional metadata. The server dates every report on receipt; the request carries no timestamp. Numeric reports use Idempotency-Key for safe retries; without one, numeric reports sent twice count twice. AI usage uses value.transactionId for immutable reserve/commit phase replay and refuses Idempotency-Key with 422 ReportEntitlementUsageMetric.AiIdempotencyKeyUnsupported.
+ * Report a usage metric for a specific entitlement in a given instance, with optional metadata. The server dates every report on receipt; the request carries no timestamp. Numeric reports use Idempotency-Key for safe retries; without one, numeric reports sent twice count twice. AI usage uses value.transactionId for immutable reserve/commit phase replay and refuses Idempotency-Key with 422 ReportEntitlementUsageMetric.AiIdempotencyKeyUnsupported. An entitlement whose limitScope is RESOURCE counts per resource and is reported on reportEntitlementResourceUsageMetric: this route answers it 422 ReportEntitlementUsageMetric.ResourceKeyRequired.
  */
 export const reportEntitlementUsageMetric = <ThrowOnError extends boolean = false>(
   options: Options<ReportEntitlementUsageMetricData, ThrowOnError>,
@@ -4641,6 +4771,66 @@ export const updateConversionRule = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Get the entitlement notes of a license version
+ *
+ * The working notes on the cells of one license version, one per entitlement that has one, ordered by entitlement slug: a text, and whether the cell is still to decide. A note grants nothing and no instance reads it. Notes on AI credit entitlements are left out while AI is off for the organization, as their grants are.
+ */
+export const getLicenseEntitlementNotes = <ThrowOnError extends boolean = false>(
+  options: Options<GetLicenseEntitlementNotesData, ThrowOnError>,
+): RequestResult<
+  GetLicenseEntitlementNotesResponses,
+  GetLicenseEntitlementNotesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetLicenseEntitlementNotesResponses,
+    GetLicenseEntitlementNotesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/licenses/{licenseSlug}/entitlement-notes",
+    ...options,
+  });
+
+/**
+ * Replace entitlement notes of a license version
+ *
+ * Replaces, in one transaction, the note of each entitlement listed: its text and whether the cell is to decide. An entry with an empty note that is not to decide removes the cell's note; an entitlement not listed keeps its own. Answers with every note of the version afterwards. A note's text may be written on a version in any state. To decide is refused on a version that is not a DRAFT (422 UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a combined entitlement (422 UpdateLicenseEntitlementNotes.EntitlementIsCombined) and on a cell the version grants (409 UpdateLicenseEntitlementNotes.EntitlementGranted), the refused entitlements listed in errors[]. Granting an entitlement clears its mark, and a version with a cell to decide is not published (409 PublishLicense.CellsToDecide). Each note is stored without its leading and trailing white space, so a note of white space only that is not to decide removes the cell's note; a note holding a NUL character is refused (422 UpdateLicenseEntitlementNotes.NulCharacterInNote), and so are entitlements the organization does not have (404 UpdateLicenseEntitlementNotes.EntitlementNotFound), each refused entry listed in errors[]. Writes no event and calls no webhook, and the write is not in the audit trail either.
+ */
+export const updateLicenseEntitlementNotes = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateLicenseEntitlementNotesData, ThrowOnError>,
+): RequestResult<
+  UpdateLicenseEntitlementNotesResponses,
+  UpdateLicenseEntitlementNotesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    UpdateLicenseEntitlementNotesResponses,
+    UpdateLicenseEntitlementNotesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/licenses/{licenseSlug}/entitlement-notes",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Get all entitlements for a license
  *
  * Returns a cursor-paginated page of entitlements granted by a license, identified by its unique slug.
@@ -4667,7 +4857,7 @@ export const getLicenseEntitlements = <ThrowOnError extends boolean = false>(
 /**
  * Associate an entitlement with a license
  *
- * Associate an entitlement with a license by providing the license slug and entitlement details
+ * Associate an entitlement with a license by providing the license slug and entitlement details. The grant decides its cell: a mark to decide on it (see update-license-entitlement-notes) is cleared, and the note's text kept.
  */
 export const associateEntitlementWithLicense = <ThrowOnError extends boolean = false>(
   options: Options<AssociateEntitlementWithLicenseData, ThrowOnError>,
@@ -4925,7 +5115,7 @@ export const deprecateLicensePrice = <ThrowOnError extends boolean = false>(
 /**
  * Publish a license version
  *
- * Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. Emits LICENSE_PUBLISHED.
+ * Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. A draft with an entitlement still to decide is not published (409 PublishLicense.CellsToDecide, the entitlements listed in errors[] with their slug as value). Emits LICENSE_PUBLISHED.
  */
 export const publishLicense = <ThrowOnError extends boolean = false>(
   options: Options<PublishLicenseData, ThrowOnError>,
@@ -5555,7 +5745,7 @@ export const reactivateSessionSubscription = <ThrowOnError extends boolean = fal
 /**
  * Check out
  *
- * Subscribes the session's instance to a price of the public catalogue, with add-ons and a voucher, in one call. With dryRun, answers 200 status=preview and what would be billed today, changing nothing. When a payment method has to be saved first, answers 200 status=requires_payment_method with a setup page: send the customer there, then call again with its setupSessionId. Otherwise answers 201 status=subscribed: the invoice of the first period has been pushed and charged, and payment.status says how that went -- poll GET /public/session/invoices on processing or requires_action. Needs a session bound to an instance. An instance whose live subscription is free (a FREE licence family, no add-on price above 0) is checked out too: that subscription is canceled at once, with no invoice, in the same transaction. 409 .AlreadySubscribed (any other live subscription), .SetupSessionIncomplete (no payment method was saved on the setup page); 422 .InstanceRequired, .NotSelfServe, .PriceNotPublic, .PriceNotFlatFee, .BillingEmailRequired, .InvalidReturnUrl, .ProviderCannotCapturePayment, .VoucherInvalid, .AddonInvalid, .AddonNotPublic, .QuantityExceedsMax, .CurrencyMismatch, .QuotaExceeded (the instance uses more than the plan allows: errors[0].value.entitlementSlugs, location body.licensePriceId); 503 .ProviderUnavailable (Retry-After).
+ * Subscribes the session's instance to a price of the public catalogue, with add-ons and a voucher, in one call. With dryRun, answers 200 status=preview and what would be billed today, changing nothing. When a payment method has to be saved first, answers 200 status=requires_payment_method with a setup page: send the customer there, then call again with its setupSessionId. Otherwise answers 201 status=subscribed: the invoice of the first period has been pushed and charged, and payment.status says how that went -- poll GET /public/session/invoices on processing or requires_action. Needs a session bound to an instance. An instance whose live subscription is free (a FREE licence family, no add-on price above 0) is checked out too: that subscription is canceled at once, with no invoice, in the same transaction. 409 .AlreadySubscribed (any other live subscription), .SetupSessionIncomplete (no payment method was saved on the setup page); 422 .InstanceRequired, .NotSelfServe, .PriceNotPublic, .PriceNotFlatFee, .BillingEmailRequired, .InvalidReturnUrl, .ProviderCannotCapturePayment, .VoucherInvalid, .AddonInvalid, .AddonNotPublic, .QuantityExceedsMax, .CurrencyMismatch, .QuotaExceeded (the instance uses more than the plan allows: errors[0].value.entitlementSlugs, location body.licensePriceId; the list names only the entitlements shown to the customer, and may be empty); 503 .ProviderUnavailable (Retry-After).
  */
 export const createSessionCheckout = <ThrowOnError extends boolean = false>(
   options: Options<CreateSessionCheckoutData, ThrowOnError>,
@@ -6197,7 +6387,7 @@ export const listOrganizationAiInferences = <ThrowOnError extends boolean = fals
 /**
  * Export the organization's usage reports
  *
- * Streams every usage report of the organization in the range, across instances and entitlements, as CSV or NDJSON, ordered by reportedAt. Filters narrow it to one instance or one entitlement, including deleted ones by ID. Use it to keep the usage history before deleting the organization.
+ * Streams every usage report of the organization in the range, across instances and entitlements, as CSV or NDJSON, ordered by reportedAt. Filters narrow it to one instance or one entitlement, including deleted ones by ID. A combined entitlement has no history of its own, its usage being computed from its sources': naming one, by slug or by ID, answers 422 ExportUsageReports.EntitlementIsCombined. Use it to keep the usage history before deleting the organization.
  */
 export const exportOrganizationUsageReports = <ThrowOnError extends boolean = false>(
   options?: Options<ExportOrganizationUsageReportsData, ThrowOnError>,
