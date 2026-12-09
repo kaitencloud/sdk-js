@@ -36,6 +36,11 @@ export default defineConfig({
     cache: true,
   },
   test: {
+    // The host's time zone is an input of the suites that write a day as text ("Trial
+    // ends on Nov 2, 2026"): CI's runner is in UTC, a laptop is not. A bare `vp test` at
+    // the root does not read the per-package configs, so the zone is pinned here as well
+    // as in `packages/react-ui/vitest.unit.config.ts`. A test of a zone sets its own.
+    env: { TZ: "UTC" },
     // `tests/visual/` and `tests/layout/` are owned by the Playwright runner
     // (visual regression and layout invariants), and so is `e2e/` (the storefront's
     // end-to-end tests): their *.spec.ts files import `@playwright/test`, not Vitest.
