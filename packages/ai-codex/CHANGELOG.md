@@ -1,5 +1,11 @@
 # @kaitencloud/ai-codex
 
+## 0.1.2
+
+### Patch Changes
+
+- [#71](https://github.com/kaitencloud/sdk-js/pull/71) [`323fdac`](https://github.com/kaitencloud/sdk-js/commit/323fdac3024cdfccd37ea1fc9cbde047f7a8c015) Thanks [@dependabot](https://github.com/apps/dependabot)! - `@kaitencloud/ai-codex` accepts `@openai/codex-sdk` up to 0.172: the optional peer range is now `>=0.163.0 <0.173.0`, as 0.172.0 declares the same `Thread`, `Usage` and `ThreadEvent` types as 0.169.0. `@kaitencloud/react-ui` depends on `tailwind-merge` ^3.7.1, which adds about 300 bytes gzip to each of its bundles.
+
 ## 0.1.1
 
 ### Patch Changes

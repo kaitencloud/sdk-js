@@ -1,5 +1,19 @@
 # @kaitencloud/server
 
+## 2.2.0
+
+### Minor Changes
+
+- [#73](https://github.com/kaitencloud/sdk-js/pull/73) [`4e22b51`](https://github.com/kaitencloud/sdk-js/commit/4e22b51d626528c6ce65da3752a562c9a27b155a) Thanks [@fuzcap](https://github.com/fuzcap)! - A checkout session says whether the buyer's payment method is saved with the provider, as the API contract now does: `KaitenApi.CheckoutSession` in the client, and `CheckoutSession` in the server (`Public.getCheckoutSession`, and the session of `Public.confirmCheckoutSession`), gain `paymentMethodSaved`, which Kaiten serves from 26.12.0 on. A session that is `OPEN` with it `true` is one Kaiten completes by itself after the confirm that was to complete it was refused: never start another checkout for that buyer, who would be charged for both.
+
+  The client's `CheckoutSession`, as `KaitenAnonymousCheckoutClient.getCheckoutSession` and `confirmCheckout` return it, gains the optional `paymentMethodSaved`, left out when the Kaiten it reads does not serve it. The anonymous checkout double of `@kaitencloud/client/testing` says it from the confirm that finds the setup done, as Kaiten does, and plays a completion that fails once the payment method is saved with `failCompletion(sessionId, error?)`, then Kaiten's own retry of it with `retryCompletion(sessionId)`.
+
+- [#77](https://github.com/kaitencloud/sdk-js/pull/77) [`56eaf83`](https://github.com/kaitencloud/sdk-js/commit/56eaf837103cf7e1e00c7b70998d5cb7edcd64e7) Thanks [@Lleios](https://github.com/Lleios)! - The generated clients follow the API contract's per-resource and combined entitlements. A `RESOURCE` entitlement keeps one counter per resource of an instance: `listEntitlementResources`, `getEntitlementResourceUsageMetrics`, `reportEntitlementResourceUsageMetric` and `deleteEntitlementResource` read, report and delete those counters (`KaitenApi` in the client, the `Instances` class in the server). An entitlement now says what its limit applies to (`limitScope`) and where its usage comes from (`usageSource`), and a `COMBINED_USAGE` entitlement names the entitlements it sums with their weights (`sources`). The server's webhook events gain the one sent when a resource's counter is deleted.
+
+- [#81](https://github.com/kaitencloud/sdk-js/pull/81) [`0da2201`](https://github.com/kaitencloud/sdk-js/commit/0da22010b8c64e8e90eed7e5cddd05e94dbbfd69) Thanks [@Lleios](https://github.com/Lleios)! - The generated clients follow the API contract's entitlement notes of a license version: the working note kept on a cell, and whether that cell is still to decide. `getLicenseEntitlementNotes` reads the notes of a version and `updateLicenseEntitlementNotes` replaces those of the entitlements it lists (`KaitenApi` in the client, the `Licenses` class in the server); the types `LicenseEntitlementNote`, `LicenseEntitlementNoteChanges` and `LicenseEntitlementNoteEntry` describe them. A note grants nothing and no instance reads it, and a version with a cell to decide is not published: publishing one is refused with the new `PublishLicense.CellsToDecide`.
+
+  - It needs Kaiten 26.12.0 or later, the first release that serves `/licenses/{licenseSlug}/entitlement-notes`.
+
 ## 2.1.0
 
 ### Minor Changes

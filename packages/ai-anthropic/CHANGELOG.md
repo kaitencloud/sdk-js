@@ -1,5 +1,11 @@
 # @kaitencloud/ai-anthropic
 
+## 0.1.2
+
+### Patch Changes
+
+- [#62](https://github.com/kaitencloud/sdk-js/pull/62) [`27b8cf8`](https://github.com/kaitencloud/sdk-js/commit/27b8cf85deb77e04a0dff6114f6f71167a5f1163) Thanks [@dependabot](https://github.com/apps/dependabot)! - Accept `@anthropic-ai/sdk` 1.x: the optional peer range is now `>=0.100.0 <2.0.0`. `wrapAnthropic` reads `messages.create` and `messages.stream` as it did on 0.x, and its tests run against 1.8.0.
+
 ## 0.1.1
 
 ### Patch Changes
