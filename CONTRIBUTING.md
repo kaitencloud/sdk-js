@@ -137,6 +137,10 @@ The components have a Storybook playground: `vp run @kaitencloud/react-ui#storyb
   Published floors are checked against npm; a missing floor can use only its exact
   public same-release tarball. A missing changeset, incompatible import or registry
   failure fails CI. The Release workflow repeats the floor check as a blocking gate.
+- **GraphQL admission** (its own workflow, `graphql-admission.yml`, on pull requests, on
+  `main` and weekly): every GraphQL document the client ships, posted through Kaiten's own
+  GraphQL handler. Not required to merge, because it reads Kaiten's public repository. See
+  [GraphQL admission](#graphql-admission).
 - **Conformance** (its own workflow, `conformance.yml`, run by hand or on a pull
   request): a customer's whole journey through a running Kaiten with the two packages
   alone, each answer held to the API contract. It reads the stack it runs against from the
@@ -232,6 +236,51 @@ PR check is evidence of compatibility with the named companion commit only; it
 never proves the new API is published or deployed. Main and weekly checks remain
 red until the published contracts really agree. Do not add tags or publish packages
 just to make a coordinated development check green.
+
+## GraphQL admission
+
+Kaiten's GraphQL endpoint refuses a document whole when it cannot validate it (a 422)
+or when its complexity is above 400,000, and the client then falls back to REST without
+saying so. For a long time the documents the client shipped were refused by every Kaiten
+release, and nothing noticed: the unit tests answer from fake servers, the conformance
+suite does not run in CI, and the drift check validates the documents against a schema
+snapshot, which does not price them.
+
+`scripts/check-graphql-admission.mjs` holds the documents to the real handler. It
+exports every document of `packages/client/src/graphql/documents.ts`, copies
+`scripts/graphql-admission/admission_test.go` into Kaiten's package `graphql` for the
+length of the run, posts each document through the production handler as an organization
+caller with no scopes, and logs its cost and its margin to the limit. A 403 "missing
+required scope" is the pass: Kaiten checks scopes after it validated and priced the
+document. A 422 or a `COMPLEXITY_LIMIT_EXCEEDED` fails.
+
+```bash
+git -C /path/to/kaiten archive 26.12.0 api | tar -x -C /tmp/kaiten-26.12.0   # or use a checkout
+KAITEN_PATH=/tmp/kaiten-26.12.0 node scripts/check-graphql-admission.mjs         # the documents as shipped
+KAITEN_PATH=/tmp/kaiten-26.11.3 node scripts/check-graphql-admission.mjs --older # without NEWER_SELECTIONS
+```
+
+`KAITEN_PATH` is a Kaiten checkout or its unpacked `api/`; Go must be installed at the
+version its `api/go.mod` asks for. `--documents <file>` takes a JSON `{ name: document }`
+file instead of the shipped documents, to try a document that must fail. Set the variable
+on the command: `vp run` hides it from the scripts.
+
+The workflow runs the shipped documents against the latest stable Kaiten release (or, for
+the PR `.github/kaiten-contract-source.json` names, the companion commit), and the
+documents without their newer selections against the oldest release the READMEs name
+(26.11.3): what the client sends again to a Kaiten that refused the full document.
+
+When it fails:
+
+- **A document is too dear.** Read the cost note in `documents.ts`: a license row
+  multiplies its entitlements and their groups, so one more field, or a larger page,
+  costs thousands. Remove the field, read it in another document, or lower the page.
+- **A field is unknown to Kaiten.** If only an older Kaiten lacks it, add it to
+  `NEWER_SELECTIONS` in `packages/client/src/graphql/newer-selections.ts`, so the client
+  asks again without it, and leave it in the documents. If the latest Kaiten lacks it,
+  the document is wrong: fix `documents.ts`.
+- **A new document is sent through `newerQuery`.** Name it in
+  `ASKED_AGAIN_WITHOUT_NEWER_SELECTIONS` in `scripts/graphql-admission/export-documents.mjs`.
 
 ## Upgrading Vite+
 
