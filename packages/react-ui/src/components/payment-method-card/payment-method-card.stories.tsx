@@ -50,12 +50,12 @@ function portalWith(
 const visa = { status: "ACTIVE", brand: "visa", last4: "4242", expMonth: 12, expYear: 2030 };
 
 /**
- * End a story that pressed the card's button where a real request leaves the focus: on the page.
+ * End a story that pressed the card's button with the focus on the page, so that its picture
+ * shows the card and not the keyboard's place.
  *
- * The button is disabled while its request runs, and a focused element that becomes disabled
- * loses the focus at the browser's next frame. A real request outlasts a frame. The mock's answer
- * may not, and then the button keeps the focus and draws its ring, so whether the ring shows
- * depends on which comes first, and the visual baselines would see it in one run and not the next.
+ * The button keeps the focus while its request runs and once it is answered, as a keyboard user
+ * needs, so it would draw its focus ring in the picture of every story that pressed it.
+ * `KeepsTheKeyboardsPlace` checks that focus; the stories that end here set it aside.
  */
 function blurFocus(canvasElement: HTMLElement) {
   (canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur();
