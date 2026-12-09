@@ -64,7 +64,8 @@ version sends a publishable key as `Kaiten-Publishable-Key`, which Kaiten reads 
 on: an earlier release reads only `X-Kaiten-Publishable-Key`, and refuses the catalogue and the
 anonymous checkout. Everything `@kaitencloud/client` and `@kaitencloud/server` 1.0.0 did works against
 the Kaiten releases it worked against, and `mode="static"` of the React packages makes no
-request. Each package's README says what it asks of the server.
+request. Some later additions, such as the per-resource counters and a checkout Kaiten
+completes by itself, need Kaiten 26.12.0. Each package's README says what it asks of the server.
 
 ## Credentials
 

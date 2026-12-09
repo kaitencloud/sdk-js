@@ -31,7 +31,12 @@ Kaiten 26.11.3 too. Everything else, which 1.0.0
 already did (the catalogue and the licensing snapshot composed from the licences endpoints, usage reports
 without a key), works against the Kaiten releases it worked against. What a
 newer server adds to a usage row (`source`, `provenance`, the effective limit) is read when it
-is there and left out when it is not.
+is there and left out when it is not. Kaiten 26.12.0 is the first release that serves the
+per-resource counters of `KaitenApi` (`listEntitlementResources`,
+`getEntitlementResourceUsageMetrics`, `reportEntitlementResourceUsageMetric` and
+`deleteEntitlementResource`), an entitlement's `limitScope`, `usageSource` and `sources`, and a
+checkout session's `paymentMethodSaved`: an earlier release answers those routes with an error,
+and the anonymous checkout's `CheckoutSession` then comes without `paymentMethodSaved`.
 
 ## Authentication
 

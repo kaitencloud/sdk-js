@@ -28,7 +28,10 @@ which a hook returns in `error`. Kaiten serves those routes from 26.10.7 on, but
 and `useAnonymousCheckout` send the publishable key as `Kaiten-Publishable-Key`, which Kaiten
 reads from 26.11.3 on. `mode="static"` renders a catalogue the host already holds and
 makes no request, and `mode="authenticated"` reads what the client composes from the licences
-endpoints, so neither needs a Kaiten with billing. What the client asks of
+endpoints, so neither needs a Kaiten with billing. `useAnonymousCheckout` reaches its step
+`completing`, a checkout Kaiten completes by itself, only with Kaiten 26.12.0 or later, the first
+release that serves the session's `paymentMethodSaved`; an earlier one leaves a refused confirm
+as it was. What the client asks of
 the server is in [its README](../client/README.md#kaiten-version).
 
 ## Package status

@@ -45,7 +45,7 @@
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=0.100.0 <2.0.0",
-    "@kaitencloud/client": "workspace:^"
+    "@kaitencloud/client": "workspace:^2.0.0"
   },
   "peerDependenciesMeta": {
     "@anthropic-ai/sdk": {
