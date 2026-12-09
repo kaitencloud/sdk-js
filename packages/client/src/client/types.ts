@@ -521,7 +521,11 @@ export interface PlanPrice {
    */
   intervalCount?: number;
   billingModel?: PriceBillingModel;
-  /** For a `USAGE_BASED` or `OVERAGE` price, the entitlement it meters. */
+  /**
+   * For a `USAGE_BASED` or `OVERAGE` price, the entitlement it meters. Absent on
+   * Kaiten 26.12.0 and later when that entitlement is not user facing: the sale
+   * unit and the price's `label` still say what is sold.
+   */
   meteredEntitlementSlug?: string;
   /**
    * For a metered price, how many measured units make the sale unit the price

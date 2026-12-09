@@ -38,6 +38,17 @@ per-resource counters of `KaitenApi` (`listEntitlementResources`,
 checkout session's `paymentMethodSaved`: an earlier release answers those routes with an error,
 and the anonymous checkout's `CheckoutSession` then comes without `paymentMethodSaved`.
 
+From 26.12.0 on, what a customer sees names only the entitlements the vendor marked user facing
+(`userFacing`, which is false by default: an entitlement nobody marked is hidden).
+`KaitenSessionClient.getPortal()` lists only those in `entitlements`; a `QuotaExceededError`
+names only those in `entitlementSlugs`, which is empty when every entitlement over the plan is
+hidden; `validateVoucher` leaves out the boosts of hidden entitlements from `boosts`, which is
+absent when every one is, though the voucher still applies in full; and a usage price of a
+hidden entitlement, in the public catalog as in a session, has no `meteredEntitlementSlug`. An
+earlier release lists every effective entitlement in the portal, internal counters included,
+and a portal entitlement carries no `userFacing`, so nothing can tell those apart. `KaitenClient`,
+with a management token, reads every entitlement, with its `userFacing`, on any release.
+
 ## Authentication
 
 The API accepts a `ksh_` token, or a JWT from the identity provider its gateway trusts,
@@ -89,7 +100,9 @@ order:
 - a quarterly or semi-annual fee is `{ interval: "month", intervalCount: 3 }` or `6`;
 - a usage or overage price (`billingModel`) has no interval: it is per sale unit of its
   `meteredEntitlementSlug`, `saleUnitFactor` measured units each. Never add it into a
-  headline;
+  headline. Kaiten 26.12.0 and later leave `meteredEntitlementSlug` out when that
+  entitlement is not user facing: the price's `saleUnitSingular`, `saleUnitPlural` and
+  `label` still say what is sold;
 - a price below one minor unit, such as `0.0002` cents per token, has no `amount`:
   render it from `unitAmountDecimal`, a decimal string, without converting it to a
   floating-point number.
@@ -188,8 +201,10 @@ invoice. One bound to the customer only reads the customer, its `instances` and 
 payment method, and the rest is `null` or empty. The portal's entitlements are the
 instance's effective ones — the licence grant with its add-ons and voucher boosts
 applied — each with its `source` and its `provenance`: the licence, the add-ons and the
-boosts that make the value, with the identifiers of their rows. Every amount and total
-comes from the server: the SDK never sums prices.
+boosts that make the value, with the identifiers of their rows. From Kaiten 26.12.0 on, the
+portal lists only the user-facing ones: an entitlement whose `userFacing` is false, the
+default, is not listed, though the instance holds it ([Kaiten version](#kaiten-version)).
+Every amount and total comes from the server: the SDK never sums prices.
 
 Where the API has no value, the SDK says `null`: a payment method's `brand` and `last4`,
 an invoice's `issuedAt`, `dueAt` and `paidAt`, a discount line's `unitAmountDecimal`, a
@@ -200,7 +215,9 @@ with the provider's `setupUrl` to send the customer to (call `checkout` again wi
 `url` and nothing else. `validateVoucher` answers `{ valid: false }` for every code that
 does not apply and, for one that does, how long it lasts (`duration`: `ONE_TIME`,
 `REPEATING` or `FOREVER`) and what it gives; a discount's `value` and a boost's
-`modifierValue` are decimal strings. The code goes in the request body only.
+`modifierValue` are decimal strings. Kaiten 26.12.0 and later name only the boosts of
+user-facing entitlements, and leave `boosts` out when there is none: the voucher still
+raises the hidden ones when it is redeemed. The code goes in the request body only.
 
 A code is redeemed by the checkout that carries it, or, on an instance whose subscription
 is live (in its trial, active or past due), by `redeemVoucher`: with `dryRun: true` it
@@ -655,16 +672,16 @@ never reached the API rejects with a `KaitenNetworkError`.
 Some refusals call for a reaction of their own. Each is a class that extends `KaitenError`,
 so `instanceof KaitenError`, `status` and `code` keep working:
 
-| Class                        | The API refused with                                                                                                          | It carries                                 |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `QuotaExceededError`         | 422 `*.QuotaExceeded`: the instance already uses more than the plan a checkout would move it to allows, on a `dryRun` as well | `entitlementSlugs`, the ones over the plan |
-| `RateLimitedError`           | 429 `*.RateLimited`                                                                                                           | `retryAfterSeconds`                        |
-| `BoundaryPendingError`       | 409 `*.BoundaryPending`: the billing period that just ended is still being closed                                             | `retryAfterSeconds`                        |
-| `ProviderUnavailableError`   | 503 `*.ProviderUnavailable`: the payment provider could not be reached                                                        | `retryAfterSeconds`                        |
-| `TurnstileFailedError`       | 422 `*.TurnstileFailed`: a Turnstile token that is invalid, expired, already used or from another host                        |                                            |
-| `TurnstileUnavailableError`  | 503 `*.TurnstileUnavailable`: Turnstile's verification could not be reached from Kaiten                                       | `retryAfterSeconds`                        |
-| `CheckoutSessionClosedError` | 409 `*.SessionClosed`: an anonymous checkout confirmed after it closed                                                        | `sessionStatus`: how it closed             |
-| `DueTodayChangedError`       | 409 `*.DueTodayChanged`: the amount due changed since the visitor was shown it                                                |                                            |
+| Class                        | The API refused with                                                                                                          | It carries                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `QuotaExceededError`         | 422 `*.QuotaExceeded`: the instance already uses more than the plan a checkout would move it to allows, on a `dryRun` as well | `entitlementSlugs`, the ones over the plan that are user facing: possibly none |
+| `RateLimitedError`           | 429 `*.RateLimited`                                                                                                           | `retryAfterSeconds`                                                            |
+| `BoundaryPendingError`       | 409 `*.BoundaryPending`: the billing period that just ended is still being closed                                             | `retryAfterSeconds`                                                            |
+| `ProviderUnavailableError`   | 503 `*.ProviderUnavailable`: the payment provider could not be reached                                                        | `retryAfterSeconds`                                                            |
+| `TurnstileFailedError`       | 422 `*.TurnstileFailed`: a Turnstile token that is invalid, expired, already used or from another host                        |                                                                                |
+| `TurnstileUnavailableError`  | 503 `*.TurnstileUnavailable`: Turnstile's verification could not be reached from Kaiten                                       | `retryAfterSeconds`                                                            |
+| `CheckoutSessionClosedError` | 409 `*.SessionClosed`: an anonymous checkout confirmed after it closed                                                        | `sessionStatus`: how it closed                                                 |
+| `DueTodayChangedError`       | 409 `*.DueTodayChanged`: the amount due changed since the visitor was shown it                                                |                                                                                |
 
 ```ts
 import { KaitenError, QuotaExceededError } from "@kaitencloud/client";
@@ -673,7 +690,8 @@ try {
   await billing.checkout({ licensePriceId, dryRun: true }); // the KaitenSessionClient above
 } catch (error) {
   if (error instanceof QuotaExceededError) {
-    // Offer a larger plan, or add-ons that make room for these entitlements.
+    // Offer a larger plan, or add-ons that make room for these entitlements. The list may
+    // be empty: say the usage is over the plan without naming anything.
     showOverQuota(error.entitlementSlugs);
   } else if (
     error instanceof KaitenError &&

@@ -4,12 +4,14 @@
 import * as React from "react";
 
 import type { LicenseEntitlement } from "../types.ts";
+import { useKaitenContext } from "../providers/kaiten-provider.tsx";
 import { warnUnknownEntitlement } from "../lib/unknown-entitlement.ts";
 import { useLicenseEntitlementsList } from "./use-entitlements.ts";
 import type { UseKaitenQueryResult } from "./use-kaiten-query.ts";
 
 export function useEntitlement(entitlementSlug: string): UseKaitenQueryResult<LicenseEntitlement> {
   const entitlements = useLicenseEntitlementsList();
+  const { mode } = useKaitenContext();
   const matched = entitlements.data?.find(
     (entitlement) => entitlement.entitlementSlug === entitlementSlug,
   );
@@ -27,10 +29,11 @@ export function useEntitlement(entitlementSlug: string): UseKaitenQueryResult<Li
       known: entitlements.data
         ?.map((entitlement) => entitlement.entitlementSlug)
         .filter((slug): slug is string => Boolean(slug)),
+      customerSession: mode === "customer-session",
       isLoading: entitlements.isLoading,
       error: entitlements.error,
     });
-  }, [entitlementSlug, entitlements.data, entitlements.error, entitlements.isLoading]);
+  }, [entitlementSlug, entitlements.data, entitlements.error, entitlements.isLoading, mode]);
 
   return {
     data: matched,

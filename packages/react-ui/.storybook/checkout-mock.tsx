@@ -175,6 +175,11 @@ export interface StoryCheckoutOptions {
   noEmail?: boolean;
   /** Every dry run is refused this way. */
   previewRefusal?: "quota_exceeded" | "unavailable" | "already_subscribed";
+  /**
+   * The entitlements a `quota_exceeded` refusal names. Kaiten 26.12.0 and later name only the
+   * user-facing ones, so the list can be empty.
+   */
+  quotaSlugs?: string[];
   /** Calls take this long to answer. */
   delayMs?: number;
   /** The total the server says, whatever its lines add up to: a screen shows this one. */
@@ -190,7 +195,13 @@ export interface StoryCheckoutOptions {
 export function createStoryCheckoutClient(
   options: StoryCheckoutOptions = {},
 ): MockKaitenSessionClient {
-  const { outcome = "paid", trial = false, noEmail = false, previewRefusal } = options;
+  const {
+    outcome = "paid",
+    trial = false,
+    noEmail = false,
+    previewRefusal,
+    quotaSlugs = ["seats", "api-calls"],
+  } = options;
   const portal: KaitenPortal = demoUnsubscribedPortal();
   if (noEmail) portal.customer = { ...portal.customer, billingEmail: null };
   if (previewRefusal === "already_subscribed") Object.assign(portal, demoPortal());
@@ -209,7 +220,7 @@ export function createStoryCheckoutClient(
               {
                 location: "body.licensePriceId",
                 message: "over",
-                value: { entitlementSlugs: ["seats", "api-calls"] },
+                value: { entitlementSlugs: quotaSlugs },
               },
             ],
           });

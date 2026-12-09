@@ -177,9 +177,12 @@ const SCENARIOS = [
     // been left 51 bytes over the measure: it rises to a margin of about 300 bytes again.
     // Measured at 34 943 bytes, up from 33 994: per-resource usage, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 35 219 bytes, up from 35 045: the development warning for a slug a customer
+    // session's portal does not list, which names an entitlement that is not user facing as a
+    // cause. The budget rises by 200, that growth rounded up to 50 bytes.
     name: "core · everything",
     code: `import * as all from "@kaitencloud/react"; console.log(all);`,
-    budgetGzip: 35_100,
+    budgetGzip: 35_300,
     unstyled: true,
   },
   {
@@ -341,9 +344,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 53 220 bytes, up from 53 156: the client keeps the messages of a GraphQL
     // document the API refuses. The budget rises by 100.
+    // Measured at 53 377 bytes, up from 53 236: the warning for a slug the portal does not list,
+    // as in "core · everything". The budget rises by 150, that growth rounded up to 50 bytes.
     name: "react-ui · Paywall + KaitenProvider + KaitenStyleRoot",
     code: `import { Paywall, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(Paywall, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 53_300,
+    budgetGzip: 53_450,
   },
   {
     // What a host that offers a checkout ships: the flow, the hooks it is made of, and the words
@@ -539,9 +544,12 @@ const SCENARIOS = [
     // by 1 000, that growth rounded up to 50 bytes.
     // Measured at 121 652 bytes, up from 120 832: per-resource usage, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 122 344 bytes, up from 122 121: the warning for a slug the portal does not
+    // list, as in "core · everything", and the checkout's sentence for a quota refusal that
+    // names no entitlement. The budget rises by 250, that growth rounded up to 50 bytes.
     name: "react-ui · everything",
     code: `import * as all from "@kaitencloud/react-ui"; console.log(all);`,
-    budgetGzip: 122_200,
+    budgetGzip: 122_450,
   },
   {
     // Measured at 16 804 bytes, up from 16 275: per-resource usage, as in the first

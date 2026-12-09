@@ -36,6 +36,14 @@ or later, the first release that serves the session's `paymentMethodSaved`. The 
 modes and what each asks of the server are in the
 [core's README](../react/README.md#kaiten-version).
 
+From Kaiten 26.12.0 on, a customer session names only the entitlements the vendor marked user
+facing (`userFacing`, which is false by default). `CustomerPortal`, `LicenseUsage` and
+`EntitlementStatusBar` then show only those, and `Paywall` reads any other one as not granted,
+though the customer holds it. `CheckoutFlow` and `CheckoutSummary` refuse a checkout the
+instance's usage is over with the entitlements named, or with a sentence that names none when
+every one is hidden. An earlier Kaiten lists every entitlement in the portal, internal counters
+included, and these components cannot hide them under a customer session.
+
 ## Stability
 
 The names this package re-exports from `@kaitencloud/react`, and each component's

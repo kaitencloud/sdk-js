@@ -112,6 +112,17 @@ interface ShowEntitlementProps extends ShowCommonProps {
 // without `entitlement`) is a COMPILE error instead of a runtime throw.
 export type ShowProps = ShowEntitlementProps;
 
+/**
+ * Renders `children` when the condition on an entitlement holds (`when="entitled"` or
+ * `"not-entitled"`, read as `useEntitlementCheck` reads it), `fallback` when it does not, and
+ * `loading` while nothing is known yet.
+ *
+ * Under `mode="customer-session"`, from Kaiten 26.12.0 on, the portal lists only the
+ * entitlements marked user facing (`userFacing`, false by default): any other one reads as not
+ * entitled though the customer holds it, so `when="entitled"` renders `fallback` and
+ * `when="not-entitled"` renders `children`. Decide such an entitlement from your backend
+ * instead. An older Kaiten lists every entitlement.
+ */
 export function Show({
   when,
   entitlement,

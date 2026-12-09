@@ -192,7 +192,11 @@ export function useProblemText(
           return words.addOnRefused(names());
         }
         case "quota_exceeded":
-          return words.quotaExceeded(problem.entitlementSlugs.map(nameOf).join(", "));
+          // Kaiten 26.12.0 and later name only the entitlements shown to the customer, and none
+          // when every one over the plan is hidden: then a sentence that names nothing.
+          return problem.entitlementSlugs.length > 0
+            ? words.quotaExceeded(problem.entitlementSlugs.map(nameOf).join(", "))
+            : words.quotaExceededUnnamed;
         case "unavailable":
           return words.unavailable;
         case "rate_limited":

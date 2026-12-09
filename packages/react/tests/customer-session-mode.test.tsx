@@ -258,6 +258,33 @@ test("gates on the portal's effective value, not the licence's", async () => {
   expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("paywall is disabled"));
 });
 
+// From Kaiten 26.12.0 on, the portal lists only the user-facing entitlements, and userFacing is
+// false by default: a slug missing from it may be held all the same. The gate fails closed, and
+// the warning names that cause beside a missing grant, rather than blaming a typo.
+test("a slug the portal does not list fails closed, and the warning says it may not be user facing", async () => {
+  const { fetchSpy } = stubApi();
+  vi.stubGlobal("fetch", fetchSpy);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  const { result } = renderHook(() => useEntitlementCheck("internal-hidden-counter"), {
+    wrapper: wrapperFor(sessionClientFor(fetchSpy)),
+  });
+
+  await waitFor(() =>
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("internal-hidden-counter")),
+  );
+  expect(result.current).toMatchObject({ allowed: false, entitlement: null });
+  const message = String(
+    warn.mock.calls.find((call) => String(call[0]).includes("internal-hidden-counter"))?.[0],
+  );
+  expect(message).toContain("customer session's portal does not list");
+  expect(message).toContain("not user facing");
+  expect(message).toContain("Kaiten 26.12.0");
+  expect(message).toContain("fail-closed");
+  expect(message).toContain("api-calls");
+  expect(message).not.toContain("granted by the current license");
+});
+
 test("Gate renders the feature an add-on grants", async () => {
   const { fetchSpy } = stubApi();
   vi.stubGlobal("fetch", fetchSpy);

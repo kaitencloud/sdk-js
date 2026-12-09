@@ -5,13 +5,17 @@ import * as React from "react";
 
 import { formatKaitenDate, useLocalization, type KaitenCheckoutWords } from "@kaitencloud/react";
 
+/** The words of a checkout, with the optional ones the English always has. */
+export type CheckoutWords = KaitenCheckoutWords &
+  Required<Pick<KaitenCheckoutWords, "quotaExceededUnnamed">>;
+
 /**
  * The English words of a checkout. They live here and not in the core's defaults because only
  * these components say them: a host that draws no checkout carries none of them. A language
  * pack carries its own set, whole (`@kaitencloud/react/locales`), and a host's override of
  * one string is merged over these.
  */
-export const englishCheckoutWords: KaitenCheckoutWords = {
+export const englishCheckoutWords: CheckoutWords = {
   title: "Checkout",
   summary: "Summary",
   quantity: (name) => `Quantity of ${name}`,
@@ -34,6 +38,8 @@ export const englishCheckoutWords: KaitenCheckoutWords = {
   choosePrice: "Choose a plan to see what is due today.",
   quotaExceeded: (names) =>
     `Your usage is above what this plan includes: ${names}. Choose a larger plan, or add-ons.`,
+  quotaExceededUnnamed:
+    "Your usage is above what this plan includes. Choose a larger plan, or add-ons.",
   unavailable: "The payment provider can't be reached right now. Try again in a moment.",
   error: "Unable to complete checkout. Please try again.",
   notSold: "This plan can't be bought online.",
@@ -78,7 +84,7 @@ export const englishCheckoutWords: KaitenCheckoutWords = {
 };
 
 /** The words a checkout says: the language's, and the host's own over them, over the English ones. */
-export function useCheckoutWords(): KaitenCheckoutWords {
+export function useCheckoutWords(): CheckoutWords {
   const { checkoutFlow } = useLocalization();
   return React.useMemo(() => ({ ...englishCheckoutWords, ...checkoutFlow }), [checkoutFlow]);
 }

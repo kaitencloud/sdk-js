@@ -194,13 +194,20 @@ export const DEFAULT_RETRY_AFTER_SECONDS = 60;
  * customer before anything is attempted. Nothing was changed.
  *
  * `entitlementSlugs` names the entitlements whose usage is above what the plan
- * grants. Offer a larger plan, or add-ons that make room for that usage.
+ * grants. Offer a larger plan, or add-ons that make room for that usage. The list
+ * may be partial, or empty: Kaiten 26.12.0 and later name only the entitlements
+ * that are user facing (`userFacing`, false by default), and none at all when
+ * every one over the plan is hidden or when they cannot tell. Have something to
+ * say that names nothing.
  *
  * A `KaitenError`, so a handler that narrows on `instanceof KaitenError` or on
  * `status`/`code` keeps working.
  */
 export class QuotaExceededError extends KaitenError {
-  /** The entitlements whose current usage is above what the plan grants. */
+  /**
+   * The entitlements whose current usage is above what the plan grants, the
+   * user-facing ones only on Kaiten 26.12.0 and later. Possibly empty.
+   */
   public readonly entitlementSlugs: string[];
 
   constructor(apiError: KaitenApiError) {

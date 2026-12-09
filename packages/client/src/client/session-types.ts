@@ -325,6 +325,12 @@ export interface KaitenPortal {
    * The bound instance's effective entitlements: the licence grant with its
    * add-ons and voucher boosts applied, and its usage. `source` says which
    * layer grants it, and `provenance` how each layer contributed.
+   *
+   * From Kaiten 26.12.0 on, only the user-facing ones: an entitlement whose
+   * `userFacing` is false, which is the default, is not listed, though the
+   * instance holds it. A gate on it reads it as not granted; gate it from your
+   * backend instead. An older Kaiten lists every one, internal counters
+   * included, with no `userFacing` to tell them apart.
    */
   entitlements: ResolvedEntitlement[];
   /** The add-ons attached to the bound instance, each with its `quantity`. */
@@ -435,7 +441,11 @@ export interface VoucherSummary {
   durationInPeriods: number | null;
   /** A `PRICE` voucher's discount. */
   discount?: VoucherDiscount;
-  /** An `ENTITLEMENT_BOOST` voucher's boosts. */
+  /**
+   * An `ENTITLEMENT_BOOST` voucher's boosts. Kaiten 26.12.0 and later leave out
+   * the boosts of entitlements that are not user facing, and the whole member
+   * when none is left: the voucher still applies to them in full.
+   */
   boosts?: VoucherBoost[];
   /** The flags a FLAG_GRANT or COMPOSITE voucher grants. Absent when the API leaves the part out. */
   flagGrants?: { flagSlug: string; variant: string }[] | null;
