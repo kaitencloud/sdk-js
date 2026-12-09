@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { KaitenClient } from "../src/client/client.ts";
 import { defaultActions } from "../src/client/normalize.ts";
 import type { ReportUsageInput } from "../src/client/types.ts";
+import { gqlgenComplexityRefusal, gqlgenValidationRefusal } from "./support/gqlgen.ts";
 import { assertGraphqlResponseConforms } from "./support/graphql-conformance.ts";
 
 type FetchMock = ReturnType<
@@ -19,7 +20,10 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-/** Routes a mocked fetch by `"METHOD /pathname"` (query string ignored for matching). */
+/**
+ * Routes a mocked fetch by `"METHOD /pathname"`. A handler answers a body, sent as JSON with a
+ * 200, or a `Response` of its own, such as one of `./support/gqlgen.ts`'s refusals.
+ */
 function router(routes: Record<string, (req: Request) => unknown>): FetchMock {
   return vi.fn(async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -32,6 +36,7 @@ function router(routes: Record<string, (req: Request) => unknown>): FetchMock {
       );
     }
     const body = handler(req);
+    if (body instanceof Response) return body;
     // A GraphQL double may only serve fields the committed schema declares.
     // Doubles that invented fields are what made a dead query look alive for
     // weeks — see tests/support/graphql-conformance.ts.
@@ -282,39 +287,46 @@ describe("KaitenClient resource facades", () => {
     expect(findRequest(fetchMock, "/licenses/pro/entitlements")).toBeUndefined();
   });
 
-  test("getCatalog falls back to REST when GraphQL responds with errors", async () => {
-    const fetchMock = router({
-      "POST /graphql": () => ({
-        errors: [{ message: 'Cannot query field "entitlements" on type "License"' }],
-      }),
-      "GET /licenses": () => [
-        {
-          id: "lic-1",
-          slug: "pro",
-          name: "Pro",
-          description: "Pro plan",
-          lifecycleState: "PUBLISHED",
-          familyId: "fam-1",
-        },
-      ],
-      "GET /licenses/pro/entitlements": () => [
-        {
-          licenseSlug: "pro",
-          entitlementSlug: "seats",
-          entitlementName: "Seats",
-          entitlementType: "NUMBER",
-          value: { type: "number", value: 10 },
-        },
-      ],
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = makeClient(fetchMock);
+  test.each([
+    {
+      refusal: "a field the schema does not have",
+      answer: () => gqlgenValidationRefusal('Cannot query field "entitlements" on type "License".'),
+    },
+    { refusal: "its cost", answer: () => gqlgenComplexityRefusal(1_722_800) },
+  ])(
+    "getCatalog falls back to REST when GraphQL refuses the document for $refusal",
+    async ({ answer }) => {
+      const fetchMock = router({
+        "POST /graphql": answer,
+        "GET /licenses": () => [
+          {
+            id: "lic-1",
+            slug: "pro",
+            name: "Pro",
+            description: "Pro plan",
+            lifecycleState: "PUBLISHED",
+            familyId: "fam-1",
+          },
+        ],
+        "GET /licenses/pro/entitlements": () => [
+          {
+            licenseSlug: "pro",
+            entitlementSlug: "seats",
+            entitlementName: "Seats",
+            entitlementType: "NUMBER",
+            value: { type: "number", value: 10 },
+          },
+        ],
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const client = makeClient(fetchMock);
 
-    const catalog = await client.components.getCatalog();
-    expect(catalog.plans[0]?.entitlements?.[0]).toMatchObject({ slug: "seats", name: "Seats" });
-    // Presentation fields are simply absent on the REST path.
-    expect(catalog.plans[0]?.entitlements?.[0]?.unitPlural).toBeUndefined();
-  });
+      const catalog = await client.components.getCatalog();
+      expect(catalog.plans[0]?.entitlements?.[0]).toMatchObject({ slug: "seats", name: "Seats" });
+      // Presentation fields are simply absent on the REST path.
+      expect(catalog.plans[0]?.entitlements?.[0]?.unitPlural).toBeUndefined();
+    },
+  );
 });
 
 describe("KaitenClient.getLicensingSnapshot", () => {
@@ -780,51 +792,59 @@ describe("KaitenClient.getLicensingSnapshot", () => {
     );
   });
 
-  test("falls back to the REST fan-out when GraphQL responds with errors", async () => {
-    const fetchMock = router({
-      "POST /graphql": () => ({
-        errors: [{ message: 'Cannot query field "entitlementUsage" on type "Instance"' }],
-      }),
-      "GET /customers/cust-1": () => ({ id: "cust-1", slug: "cust-1", name: "Acme" }),
-      "GET /instances/inst-1": () => ({
-        id: "inst-1",
-        slug: "inst-1",
-        name: "Prod",
-        customerSlug: "cust-1",
-        licenseSlug: "pro",
-      }),
-      "GET /licenses": () => [
-        {
-          id: "lic-1",
-          slug: "pro",
-          name: "Pro",
-          lifecycleState: "PUBLISHED",
-          familyId: "fam-1",
-          isDefault: true,
-        },
-      ],
-      "GET /licenses/pro/entitlements": () => [
-        {
+  test.each([
+    {
+      refusal: "a field the schema does not have",
+      answer: () =>
+        gqlgenValidationRefusal('Cannot query field "entitlementUsage" on type "Instance".'),
+    },
+    { refusal: "its cost", answer: () => gqlgenComplexityRefusal(1_758_813) },
+  ])(
+    "falls back to the REST fan-out when GraphQL refuses the document for $refusal",
+    async ({ answer }) => {
+      const fetchMock = router({
+        "POST /graphql": answer,
+        "GET /customers/cust-1": () => ({ id: "cust-1", slug: "cust-1", name: "Acme" }),
+        "GET /instances/inst-1": () => ({
+          id: "inst-1",
+          slug: "inst-1",
+          name: "Prod",
+          customerSlug: "cust-1",
           licenseSlug: "pro",
-          entitlementSlug: "seats",
-          entitlementName: "Seats",
-          entitlementType: "NUMBER",
-          value: { type: "number", value: 10 },
-        },
-      ],
-      "GET /instances/inst-1/entitlements/usage": () => [
-        { entitlementSlug: "seats", value: { type: "number", value: 4 } },
-      ],
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const client = makeClient(fetchMock);
+        }),
+        "GET /licenses": () => [
+          {
+            id: "lic-1",
+            slug: "pro",
+            name: "Pro",
+            lifecycleState: "PUBLISHED",
+            familyId: "fam-1",
+            isDefault: true,
+          },
+        ],
+        "GET /licenses/pro/entitlements": () => [
+          {
+            licenseSlug: "pro",
+            entitlementSlug: "seats",
+            entitlementName: "Seats",
+            entitlementType: "NUMBER",
+            value: { type: "number", value: 10 },
+          },
+        ],
+        "GET /instances/inst-1/entitlements/usage": () => [
+          { entitlementSlug: "seats", value: { type: "number", value: 4 } },
+        ],
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const client = makeClient(fetchMock);
 
-    const snapshot = await client.getLicensingSnapshot("cust-1", "inst-1");
-    expect(snapshot.customer).toMatchObject({ slug: "cust-1" });
-    expect(snapshot.entitlements[0]).toMatchObject({ slug: "seats", remaining: 6 });
-    // The REST fan-out actually ran.
-    expect(findRequest(fetchMock, "/customers/cust-1")).toBeDefined();
-  });
+      const snapshot = await client.getLicensingSnapshot("cust-1", "inst-1");
+      expect(snapshot.customer).toMatchObject({ slug: "cust-1" });
+      expect(snapshot.entitlements[0]).toMatchObject({ slug: "seats", remaining: 6 });
+      // The REST fan-out actually ran.
+      expect(findRequest(fetchMock, "/customers/cust-1")).toBeDefined();
+    },
+  );
 
   test("falls back to REST when the customer is absent from GraphQL, keeping the canonical 404", async () => {
     const payload = gqlSnapshotPayload();
