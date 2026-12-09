@@ -197,7 +197,7 @@ export class TypedDocumentString<TResult, TVariables>
 
 export const LicensingSnapshotDocument = new TypedDocumentString(`
     query LicensingSnapshot($customerId: UUID, $customerSlug: String) {
-  licenses(limit: 200) {
+  licenses(limit: 25) {
     items {
       id
       name
@@ -306,7 +306,7 @@ export const LicensingSnapshotDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<LicensingSnapshotQuery, LicensingSnapshotQueryVariables>;
 export const LicensingCatalogDocument = new TypedDocumentString(`
     query LicensingCatalog($cursor: String) {
-  licenses(limit: 200, cursor: $cursor) {
+  licenses(limit: 25, cursor: $cursor) {
     items {
       id
       name
