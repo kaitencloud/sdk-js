@@ -273,6 +273,14 @@ request runs CI like any other. Merging it publishes the
 bumped packages to npm, tags them and creates the GitHub releases. The publish uses
 npm trusted publishing, so no npm token is stored anywhere.
 
+A peer range on a workspace package keeps the floor it is written with: the AI
+packages declare `"@kaitencloud/client": "workspace:^2.0.0"`, and pnpm publishes it
+as `^2.0.0`. By default Changesets rewrites such a range to the version it is
+releasing, even when that version is still in it, so `.changeset/config.json` sets
+`onlyUpdatePeerDependentsWhenOutOfRange`: a peer range is rewritten only once a
+release leaves it. A bare `workspace:^` would publish the release's own version as
+the floor.
+
 ### The Kaiten version the READMEs name
 
 The billing features need a Kaiten release that serves billing's routes. The root README and
