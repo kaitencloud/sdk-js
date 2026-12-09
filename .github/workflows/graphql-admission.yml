@@ -1,0 +1,130 @@
+name: GraphQL admission
+
+# Posts every GraphQL document @kaitencloud/client ships through Kaiten's own
+# GraphQL handler, complexity limit included, and fails a document that Kaiten
+# would refuse: one it cannot validate (422) or one that costs more than its
+# limit. The client falls back to REST on either, silently, so nothing else
+# would say so. scripts/check-graphql-admission.mjs does the work; see
+# CONTRIBUTING.md ("GraphQL admission").
+#
+#   current  the documents as shipped, against the latest stable Kaiten release
+#            (X.Y.Z, no suffix). A PR whose head branch .github/kaiten-contract-source.json
+#            names runs against that kaitencloud/kaiten commit instead, as
+#            contract-drift.yml does for its contracts.
+#   oldest   the documents without NEWER_SELECTIONS, against the oldest Kaiten
+#            the READMEs name (26.11.3): what the client asks an older Kaiten
+#            after it refused the full document. The full forms are posted too,
+#            and that Kaiten may refuse them for a NEWER_SELECTIONS field only.
+#
+# Kaiten is public: both checkouts need no token, and the token of the run is
+# read-only. The pull request's own node scripts do run (pnpm install, the
+# export of the documents, the check), as in every other workflow of this
+# repository, and so does Go's test command on Kaiten's package graphql with
+# this repository's test file overlaid on it: nothing of the pull request's
+# reaches Kaiten's tree beyond that file.
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    # Weekly, to catch a Kaiten release between two pushes. Same as contract-drift.yml.
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  KAITEN_REPOSITORY: kaitencloud/kaiten
+  # The oldest Kaiten release the READMEs name as a minimum.
+  OLDEST_KAITEN: 26.11.3
+
+jobs:
+  current:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Select the companion Kaiten commit, if the pull request pins one
+        id: contract
+        run: node scripts/contract-ci-source.mjs
+      - name: Select the Kaiten to hold the documents to
+        id: source
+        env:
+          COMPANION_COMMIT: ${{ steps.contract.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$COMPANION_COMMIT" ]; then
+            ref="$COMPANION_COMMIT"
+            label="$KAITEN_REPOSITORY@$ref (companion commit)"
+          else
+            ref="$(git ls-remote --tags --refs "https://github.com/$KAITEN_REPOSITORY.git" \
+              | awk '{print $2}' | sed 's#^refs/tags/##' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+            if [ -z "$ref" ]; then
+              echo "No stable release tag found on $KAITEN_REPOSITORY." >&2
+              exit 1
+            fi
+            label="$KAITEN_REPOSITORY@$ref (latest stable release)"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Kaiten source: $label"
+          echo "Kaiten source: \`$label\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out Kaiten's API
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KAITEN_REPOSITORY }}
+          ref: ${{ steps.source.outputs.ref }}
+          path: kaiten
+          sparse-checkout: api
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: kaiten/api/go.mod
+          cache-dependency-path: kaiten/api/go.sum
+      - name: Hold the shipped documents to Kaiten's GraphQL handler
+        env:
+          KAITEN_PATH: ${{ github.workspace }}/kaiten
+        run: node scripts/check-graphql-admission.mjs
+
+  oldest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check out the oldest Kaiten's API
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ env.KAITEN_REPOSITORY }}
+          ref: ${{ env.OLDEST_KAITEN }}
+          path: kaiten
+          sparse-checkout: api
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: kaiten/api/go.mod
+          cache-dependency-path: kaiten/api/go.sum
+      - name: Hold the documents without the newer selections to it
+        env:
+          KAITEN_PATH: ${{ github.workspace }}/kaiten
+        run: node scripts/check-graphql-admission.mjs --older
