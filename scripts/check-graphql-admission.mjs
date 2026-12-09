@@ -11,29 +11,31 @@
 //
 //   KAITEN_PATH=<a kaiten checkout, or its unpacked api/> node scripts/check-graphql-admission.mjs [--older] [--documents <file>]
 //
-// It exports the documents (graphql-admission/export-documents.mjs), copies
+// It exports the documents and the variables the client sends
+// (graphql-admission/export-documents.mjs), has `go test -overlay` put
 // graphql-admission/admission_test.go into Kaiten's package graphql as
-// zz_sdk_admission_test.go, runs it with `go test` from KAITEN_PATH/api, removes
-// the copy, even when the run fails, and exits with go test's status.
+// zz_sdk_admission_test.go, so nothing is written into Kaiten's tree, runs it
+// from KAITEN_PATH/api, and exits with go test's status.
 //
 //   --older            holds the documents without the NEWER_SELECTIONS fields to
 //                      the Kaiten at KAITEN_PATH (an older release) instead of
-//                      the documents as shipped
-//   --documents <file> uses this JSON { name: document } file rather than the
-//                      shipped documents: for trying the check against a document
-//                      that must fail
+//                      the documents as shipped; the full forms of those
+//                      documents may be refused, for a newer selection only
+//   --documents <file> uses this export file (the JSON export-documents.mjs
+//                      writes) rather than the shipped documents: for trying the
+//                      check against a document that must fail
 //
 // It needs Go, at the version Kaiten's api/go.mod asks for.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const GRAPHQL_PACKAGE = "internal/infrastructure/http/graphql";
-const COPY_NAME = "zz_sdk_admission_test.go";
+const TEST_NAME = "zz_sdk_admission_test.go";
 
 /** The api/ directory of the Kaiten at `path`: a checkout, or an unpacked api/. */
 export function resolveApiDirectory(path) {
@@ -71,7 +73,7 @@ function main() {
   }
 
   const workDirectory = mkdtempSync(join(tmpdir(), "sdk-graphql-admission-"));
-  const copy = join(apiDirectory, GRAPHQL_PACKAGE, COPY_NAME);
+  const testFile = join(apiDirectory, GRAPHQL_PACKAGE, TEST_NAME);
   try {
     let documents;
     if (documentsFile) {
@@ -89,16 +91,33 @@ function main() {
       }
     }
 
-    copyFileSync(join(scriptsDir, "graphql-admission/admission_test.go"), copy);
+    // The test file exists only in the overlay: Go reads it from here as if it sat
+    // at `testFile`, and Kaiten's tree is never touched, whatever stops the run.
+    const overlay = join(workDirectory, "overlay.json");
+    writeFileSync(
+      overlay,
+      JSON.stringify({
+        Replace: { [testFile]: join(scriptsDir, "graphql-admission/admission_test.go") },
+      }),
+    );
     console.log(
       `Holding the ${older ? "documents without the newer selections" : "shipped documents"} to the Kaiten at ${apiDirectory}`,
     );
     const test = spawnSync(
       "go",
-      ["test", "-count=1", "-run", "TestSdkAdmission", "-v", `./${GRAPHQL_PACKAGE}/`],
+      [
+        "test",
+        `-overlay=${overlay}`,
+        "-count=1",
+        "-run",
+        "TestSdkAdmission",
+        "-v",
+        `./${GRAPHQL_PACKAGE}/`,
+      ],
       {
         cwd: apiDirectory,
-        stdio: "inherit",
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
         env: {
           ...process.env,
           SDK_ADMISSION_DOCUMENTS: documents,
@@ -110,16 +129,31 @@ function main() {
       console.error(`✘ go could not be run: ${test.error.message}`);
       return 1;
     }
+    process.stdout.write(test.stdout);
+    process.stderr.write(test.stderr);
     if (test.status !== 0) {
-      console.error(
-        `\n✘ Kaiten would refuse a GraphQL document the SDK ships: the client falls back to REST on it, silently.\n` +
-          `  Too dear: see the cost note in packages/client/src/graphql/documents.ts.\n` +
-          `  A field this Kaiten does not know: if only an older Kaiten lacks it, put it in NEWER_SELECTIONS.`,
-      );
+      const output = `${test.stdout}\n${test.stderr}`;
+      const ranSubtests = /^\s*--- (PASS|FAIL): TestSdkAdmission\//m.test(output);
+      if (/\[build failed\]|\[setup failed\]/.test(output) || !ranSubtests) {
+        console.error(
+          `\n✘ The admission test no longer builds against this Kaiten: a helper it uses changed.\n` +
+            `  Read the compiler's message above, and update scripts/graphql-admission/admission_test.go.`,
+        );
+      } else if (output.includes("VARIABLES_SENT")) {
+        console.error(
+          `\n✘ A document declares a variable the client is not said to send, or the reverse.\n` +
+            `  Update VARIABLES_SENT in scripts/graphql-admission/export-documents.mjs with what client.ts sends.`,
+        );
+      } else {
+        console.error(
+          `\n✘ Kaiten would refuse a GraphQL document the SDK ships: the client falls back to REST on it, silently.\n` +
+            `  Too dear: see the cost note in packages/client/src/graphql/documents.ts.\n` +
+            `  A field this Kaiten does not know: if only an older Kaiten lacks it, put it in NEWER_SELECTIONS.`,
+        );
+      }
     }
     return test.status ?? 1;
   } finally {
-    rmSync(copy, { force: true });
     rmSync(workDirectory, { recursive: true, force: true });
   }
 }

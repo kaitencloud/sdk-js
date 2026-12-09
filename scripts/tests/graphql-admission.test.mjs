@@ -10,8 +10,11 @@ import { resolveApiDirectory } from "../check-graphql-admission.mjs";
 import {
   ASKED_AGAIN_WITHOUT_NEWER_SELECTIONS,
   collectDocuments,
+  collectVariables,
+  newerSelectionPairs,
   OLDER_SUFFIX,
   operationName,
+  VARIABLES_SENT,
 } from "../graphql-admission/export-documents.mjs";
 
 const directories = [];
@@ -39,6 +42,19 @@ describe("collectDocuments", () => {
       expect(older).not.toContain("resources");
       expect(documents[name]).toContain("limitScope");
     }
+  });
+
+  test("gives every document, the older forms included, the variables the client sends", () => {
+    const variables = collectVariables(documents);
+    expect(Object.keys(variables).sort()).toEqual(Object.keys(documents).sort());
+    expect(variables["LicensingSnapshot@older"]).toBe(VARIABLES_SENT.LicensingSnapshot);
+    expect(() => collectVariables({ Other: "query Other { x }" })).toThrow(/VARIABLES_SENT/);
+  });
+
+  test("exports the field and type of each newer selection", () => {
+    expect(newerSelectionPairs()).toEqual(
+      expect.arrayContaining([{ field: "limitScope", type: "Entitlement" }]),
+    );
   });
 
   test("refuses a document with no operation name", () => {

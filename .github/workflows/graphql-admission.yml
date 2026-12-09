@@ -13,11 +13,15 @@ name: GraphQL admission
 #            contract-drift.yml does for its contracts.
 #   oldest   the documents without NEWER_SELECTIONS, against the oldest Kaiten
 #            the READMEs name (26.11.3): what the client asks an older Kaiten
-#            after it refused the full document.
+#            after it refused the full document. The full forms are posted too,
+#            and that Kaiten may refuse them for a NEWER_SELECTIONS field only.
 #
-# Kaiten is public: both checkouts need no token. The run executes Kaiten's Go
-# tests of one package, never anything of the pull request's own besides the
-# documents and the test file of this repository.
+# Kaiten is public: both checkouts need no token, and the token of the run is
+# read-only. The pull request's own node scripts do run (pnpm install, the
+# export of the documents, the check), as in every other workflow of this
+# repository, and so does Go's test command on Kaiten's package graphql with
+# this repository's test file overlaid on it: nothing of the pull request's
+# reaches Kaiten's tree beyond that file.
 
 on:
   workflow_dispatch:
@@ -43,6 +47,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:
@@ -50,7 +56,7 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Select published or pinned companion contract source
+      - name: Select the companion Kaiten commit, if the pull request pins one
         id: contract
         run: node scripts/contract-ci-source.mjs
       - name: Select the Kaiten to hold the documents to
@@ -97,6 +103,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v7.1.0
         with:

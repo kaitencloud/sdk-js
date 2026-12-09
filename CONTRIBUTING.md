@@ -247,28 +247,37 @@ suite does not run in CI, and the drift check validates the documents against a 
 snapshot, which does not price them.
 
 `scripts/check-graphql-admission.mjs` holds the documents to the real handler. It
-exports every document of `packages/client/src/graphql/documents.ts`, copies
-`scripts/graphql-admission/admission_test.go` into Kaiten's package `graphql` for the
-length of the run, posts each document through the production handler as an organization
-caller with no scopes, and logs its cost and its margin to the limit. A 403 "missing
-required scope" is the pass: Kaiten checks scopes after it validated and priced the
-document. A 422 or a `COMPLEXITY_LIMIT_EXCEEDED` fails.
+exports every document of `packages/client/src/graphql/documents.ts` with the variables
+the client sends beside it (`VARIABLES_SENT` in `scripts/graphql-admission/export-documents.mjs`),
+has `go test -overlay` add `scripts/graphql-admission/admission_test.go` to Kaiten's package
+`graphql` (nothing is written into Kaiten's tree), posts each document through the production
+handler as an organization caller with no scopes, and logs its cost and its margin to the
+limit. The pass is the scope gate's own refusal, a 403 with the problem code
+`Auth.MissingScope`: Kaiten checks scopes after it validated and priced the document. A 422,
+a `COMPLEXITY_LIMIT_EXCEEDED`, a cost above the limit, a GraphQL `errors` array or any other
+403 fails. A variable a document declares must have its value in `VARIABLES_SENT`: none is
+made up, since a page taken from `$limit` is priced at its value.
 
 ```bash
-git -C /path/to/kaiten archive 26.12.0 api | tar -x -C /tmp/kaiten-26.12.0   # or use a checkout
+mkdir -p /tmp/kaiten-26.12.0 /tmp/kaiten-26.11.3                           # or use a checkout
+git -C /path/to/kaiten archive 26.12.0 api | tar -x -C /tmp/kaiten-26.12.0
+git -C /path/to/kaiten archive 26.11.3 api | tar -x -C /tmp/kaiten-26.11.3
 KAITEN_PATH=/tmp/kaiten-26.12.0 node scripts/check-graphql-admission.mjs         # the documents as shipped
 KAITEN_PATH=/tmp/kaiten-26.11.3 node scripts/check-graphql-admission.mjs --older # without NEWER_SELECTIONS
 ```
 
 `KAITEN_PATH` is a Kaiten checkout or its unpacked `api/`; Go must be installed at the
-version its `api/go.mod` asks for. `--documents <file>` takes a JSON `{ name: document }`
-file instead of the shipped documents, to try a document that must fail. Set the variable
-on the command: `vp run` hides it from the scripts.
+version its `api/go.mod` asks for. `--documents <file>` takes an export file (the JSON
+`export-documents.mjs` writes) instead of the shipped documents, to try a document that
+must fail. Run the script with `node`, setting the variable on the command: `vp run` would hide
+it from the script.
 
 The workflow runs the shipped documents against the latest stable Kaiten release (or, for
 the PR `.github/kaiten-contract-source.json` names, the companion commit), and the
 documents without their newer selections against the oldest release the READMEs name
-(26.11.3): what the client sends again to a Kaiten that refused the full document.
+(26.11.3): what the client sends again to a Kaiten that refused the full document. The full
+forms are posted there too, and that Kaiten may refuse them only for a `NEWER_SELECTIONS`
+field and type, the refusal the client reads to ask again.
 
 When it fails:
 
