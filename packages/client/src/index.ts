@@ -80,6 +80,7 @@ export type {
   KaitenInstancesModule,
   KaitenLicensesModule,
   KaitenUsageModule,
+  ListEntitlementResourcesOptions,
 } from "./client/client.ts";
 export {
   defaultActions,

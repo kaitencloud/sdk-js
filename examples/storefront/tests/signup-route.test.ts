@@ -919,7 +919,12 @@ describe("the session of a visitor who signed up", () => {
     ["no cookie", () => ({})],
     [
       "a cookie that was altered",
-      (cookie: string) => ({ headers: { cookie: cookie.slice(0, -3) + "AAA" } }),
+      (cookie: string) => {
+        // Swap the first character of the MAC, which always changes the decoded bytes.
+        const mac = cookie.lastIndexOf(".") + 1;
+        const swapped = cookie[mac] === "A" ? "B" : "A";
+        return { headers: { cookie: cookie.slice(0, mac) + swapped + cookie.slice(mac + 1) } };
+      },
     ],
     [
       "a cookie of another secret",

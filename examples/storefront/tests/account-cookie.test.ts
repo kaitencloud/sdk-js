@@ -90,7 +90,11 @@ describe("the cookie that remembers who signed up", () => {
       "a MAC that was changed",
       () => {
         const [version, payload, mac] = cookie.sign(ACCOUNT).split(".");
-        return `${version}.${payload}.${mac!.slice(0, -2)}AA`;
+        // The first character carries six useful bits, so swapping it always changes the
+        // decoded bytes. Overwriting the end of the MAC does not: the last two characters carry
+        // four and six bits, and the MAC changes with the expiry on every run, so about once in
+        // a thousand runs they were already "AA" and the cookie came back intact.
+        return `${version}.${payload}.${mac![0] === "A" ? "B" : "A"}${mac!.slice(1)}`;
       },
     ],
     ["a MAC of another length", () => `${cookie.sign(ACCOUNT)}A`],

@@ -178,6 +178,25 @@ test("pages: the next page is asked for with the cursor the server gave", async 
   expect(server.to("GET", "invoices")).toHaveLength(2);
 });
 
+test("pages: the button that asks for the next page keeps the keyboard's place while it waits", async () => {
+  for (const unstyled of [false, true]) {
+    // Every answer takes a while, as a real one does.
+    const server = sessionServer({ delayMs: 20 });
+    mount(server, <InvoiceList unstyled={unstyled} />);
+    await screen.findByText("INV-0002");
+
+    const older = screen.getByRole("button", { name: "Show older invoices" });
+    fireEvent.click(older);
+    // `disabled` would drop the focus to the page: out of use, it says so and stays focusable.
+    await waitFor(() => expect(older.getAttribute("aria-disabled")).toBe("true"));
+    expect((older as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(older);
+    expect(await screen.findByText("ACME-2026-17")).toBeTruthy();
+    expect(server.to("GET", "invoices")).toHaveLength(2);
+    cleanup();
+  }
+});
+
 test("a read that fails is said, with a way to try again", async () => {
   const server = sessionServer();
   // A refusal the client does not retry on its own, so the first read fails at once.

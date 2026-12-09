@@ -424,6 +424,7 @@ you make:
 | `instances.*`                                                         | `read:instances`                                                         |
 | `licenses.*`                                                          | `read:licenses`                                                          |
 | `usage.getByInstance()`, `usage.getDetail()`                          | `read:instances`                                                         |
+| `usage.getResource()`, `usage.listResources()`                        | `read:instances`                                                         |
 | `usage.getByGroup()`                                                  | `read:entitlements`                                                      |
 | `usage.report()`                                                      | `write:instances`                                                        |
 | `ai.reserve`, `commit`, `release`, `run`, `refund`                    | `write:instances`                                                        |
@@ -603,6 +604,41 @@ try {
   `InvalidTransactionIdError`: the same error the API answers a malformed key
   with (422, located at `header.Idempotency-Key`). An empty string is refused
   too, because the API reads an empty header as no key at all.
+
+### Per-resource entitlements
+
+An entitlement whose `limitScope` is `RESOURCE` keeps one counter per resource of
+an instance (a workspace, a project, a repository), each measured against the
+entitlement's limit. Name the resource with `resourceKey`, your own identifier for
+it; its first accepted report creates its counter:
+
+```ts
+const usage = await kaiten.reportUsage("acme-production", "seats-per-workspace", {
+  value: { type: "number", value: 1 },
+  behavior: "append",
+  resourceKey: `workspace:${workspaceId}`, // 1 to 128 of [A-Za-z0-9._:-], not "." or ".."
+  transactionId: `invite:${inviteId}`,
+});
+usage.resourceKey; // "workspace:…": usage.value is that workspace's counter
+```
+
+The report is the same as any other, body, key, retries and errors, on the
+resource's counter. A malformed `resourceKey` is refused before anything is sent,
+with the `KaitenError` the API answers (422,
+`ReportEntitlementUsageMetric.InvalidResourceKey`). The API refuses a
+`resourceKey` on an entitlement that counts per instance (`ResourceKeyNotAllowed`),
+and a report that would open more resources than an instance may count
+(`ResourceLimitReached`).
+
+`usage.getResource(instance, entitlement, resourceKey)` reads one resource's
+counter (0 for a resource nothing was reported for), and
+`usage.listResources(instance, entitlement, { cursor, limit })` a page of those
+that hold one. The entitlement's own usage reads as its highest counter, and its
+row in the snapshot carries `resources: { count, atLimit }`: how many resources
+hold a counter and how many have reached the limit. A Kaiten released before
+per-resource entitlements does not know that summary: the client asks its GraphQL
+API for the snapshot without it, once it has said so, and the summary is absent.
+
 - **Browsers.** The header is not one a browser sends on its own: a page that
   reports usage from the browser triggers a preflight, which the API answers by
   allowing `Idempotency-Key`.
@@ -719,6 +755,10 @@ It is a **fake, not a stub**. `reportUsage` moves the usage it reports —
 `currentValue`, `remaining`, `percentageUsed` and the `near_limit`/`over_limit`
 status change together, as the snapshot normalizer does — so a usage meter that
 looks right against the fixtures behaves the same against the API.
+
+A report with a `resourceKey` moves that resource's counter, which
+`getInstanceEntitlementResourceUsage` reads (0 for a resource nothing was reported for), and
+the entitlement reads as the highest of them, with its `resources` summary.
 
 It echoes the key of a report as a current server does: the result's `transactionId` is the
 `transactionId` you passed, `null` without one. It keeps no ledger of keys, so it never answers
@@ -874,7 +914,9 @@ field, so TypeScript types it nominally and no object could satisfy it
 structurally; every double would end in `as unknown as KaitenClient`, a cast
 that turns a checked substitution into an unchecked one. Implement the interface
 instead, for a custom transport, cache or SSR arrangement. `KaitenClient`
-implements it, so a real client still fits.
+implements it, so a real client still fits. Its optional
+`getInstanceEntitlementResourceUsage` is what `useUsage(slug, { resourceKey })` of
+`@kaitencloud/react` reads: without it, that read fails, saying so.
 
 The customer-session calls are a second interface, `KaitenSessionClientLike`, which
 `KaitenSessionClient` implements: a double of the session client implements that one.

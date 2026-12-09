@@ -1,12 +1,16 @@
 // Copyright 2026 KAITEN INC
 // SPDX-License-Identifier: Apache-2.0
 
+import * as React from "react";
+
 import type { EntitlementUsage } from "../types.ts";
 import { isUnlimited } from "../lib/unlimited.ts";
 import { useLocalization } from "../localization/context.tsx";
+import { useKaitenContext } from "../providers/kaiten-provider.tsx";
 import { useTrackHook } from "../telemetry/context.tsx";
 import { useLicensingSnapshot } from "./use-licensing-snapshot.ts";
-import type { UseKaitenQueryResult } from "./use-kaiten-query.ts";
+import { kaitenKeys } from "./query-keys.ts";
+import { useKaitenQuery, type UseKaitenQueryResult } from "./use-kaiten-query.ts";
 
 function toUsage(
   entitlement: import("../types.ts").ResolvedEntitlement,
@@ -27,15 +31,82 @@ function toUsage(
       ? { currentPeriodStart: entitlement.currentPeriodStart }
       : {}),
     ...(entitlement.currentPeriodEnd ? { currentPeriodEnd: entitlement.currentPeriodEnd } : {}),
+    ...(entitlement.resources ? { resources: entitlement.resources } : {}),
   };
 }
 
+export interface UseUsageOptions {
+  /**
+   * Read one resource's counter, on an entitlement that counts per resource
+   * (`limitScope: "RESOURCE"`): `value` is that resource's counter in its
+   * current window, `limit` the entitlement's, and `resourceKey` names it. A
+   * resource nothing was reported for reads 0.
+   *
+   * A request of its own, under `mode="authenticated"` only, with a client
+   * that has `getInstanceEntitlementResourceUsage`: in any other case `error`
+   * says why and nothing is sent. Without it, the row is the entitlement's own,
+   * whose `resources` says how many resources there are and how many have
+   * reached the limit.
+   */
+  resourceKey?: string;
+}
+
+/** Every entitlement's usage row, read from the licensing snapshot. */
+export function useUsage(): UseKaitenQueryResult<EntitlementUsage[]>;
+/**
+ * One entitlement's usage row, `null` when the instance has no such
+ * entitlement; with `resourceKey`, one resource's counter.
+ */
+export function useUsage(
+  entitlementSlug: string,
+  options?: UseUsageOptions,
+): UseKaitenQueryResult<EntitlementUsage | null>;
 export function useUsage(
   entitlementSlug?: string,
+  options?: UseUsageOptions,
+): UseKaitenQueryResult<EntitlementUsage[] | EntitlementUsage | null>;
+export function useUsage(
+  entitlementSlug?: string,
+  options?: UseUsageOptions,
 ): UseKaitenQueryResult<EntitlementUsage[] | EntitlementUsage | null> {
   useTrackHook("useUsage");
 
+  const { client, mode, scopeKey } = useKaitenContext();
   const snapshot = useLicensingSnapshot();
+  const resourceKey = options?.resourceKey;
+  const instanceSlug = snapshot.data?.instance?.slug;
+  const readResource = client.getInstanceEntitlementResourceUsage;
+  // Why a resource read cannot be sent, when it cannot: said through `error`.
+  const unavailable =
+    resourceKey === undefined
+      ? null
+      : mode !== "authenticated"
+        ? `useUsage(slug, { resourceKey }) is only available in authenticated mode, not under mode="${mode}".`
+        : !readResource
+          ? "useUsage(slug, { resourceKey }) needs a client with getInstanceEntitlementResourceUsage."
+          : null;
+  const resource = useKaitenQuery<EntitlementUsage>({
+    queryKey: kaitenKeys.usage.resource(scopeKey, entitlementSlug ?? "", resourceKey ?? ""),
+    queryFn: () => readResource!.call(client, instanceSlug!, entitlementSlug!, resourceKey!),
+    enabled: resourceKey !== undefined && !!entitlementSlug && !!instanceSlug && !unavailable,
+  });
+
+  // One error per reason, not one per render.
+  const unavailableError = React.useMemo(
+    () => (unavailable ? new Error(unavailable) : null),
+    [unavailable],
+  );
+
+  if (resourceKey !== undefined) {
+    return {
+      data: resource.data ?? (unavailable ? null : undefined),
+      // Waiting on the snapshot for the instance, then on the read itself.
+      isLoading: !unavailable && (resource.isLoading || (snapshot.isLoading && !instanceSlug)),
+      error: unavailableError ?? resource.error ?? snapshot.error,
+      refetch: resource.refetch,
+    };
+  }
+
   const usageRows =
     snapshot.data?.entitlements.map((entitlement) =>
       toUsage(entitlement, snapshot.data?.license),

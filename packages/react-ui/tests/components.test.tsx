@@ -1249,6 +1249,39 @@ test("CurrentPlan invokes all three action callbacks and emits matching events",
   window.removeEventListener("kaiten:addon-added", addonListener as EventListener);
 });
 
+test("CurrentPlan keeps a host action's button where the keyboard is while it runs, and runs it once", async () => {
+  installFetchMock({ snapshot: portalRichSnapshot });
+  let finish = () => {};
+  const onUpgradeVersion = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+
+  render(
+    <KaitenProvider
+      mode="authenticated"
+      accessToken="tmp_demo"
+      customerId={CUSTOMER_PORTAL_RICH}
+      polling={{ enabled: false }}
+    >
+      <CurrentPlan onUpgradeVersion={onUpgradeVersion} />
+    </KaitenProvider>,
+  );
+
+  const upgrade = await screen.findByRole("button", { name: "Upgrade version" });
+  fireEvent.click(upgrade);
+  // `disabled` would drop the focus to the page: out of use, it says so and stays focusable.
+  await waitFor(() => expect(upgrade.getAttribute("aria-disabled")).toBe("true"));
+  expect((upgrade as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(upgrade);
+  expect(onUpgradeVersion).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish());
+  await waitFor(() => expect(upgrade.getAttribute("aria-disabled")).toBeNull());
+});
+
 test("CurrentPlan unstyled renders renewal date, credits and reacts to action buttons", async () => {
   installFetchMock({ snapshot: portalRichSnapshot });
   const onUpgradeVersion = vi.fn();
