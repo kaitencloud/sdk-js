@@ -360,6 +360,9 @@ import type {
   GetLicenseData,
   GetLicenseEntitlementData,
   GetLicenseEntitlementErrors,
+  GetLicenseEntitlementNotesData,
+  GetLicenseEntitlementNotesErrors,
+  GetLicenseEntitlementNotesResponses,
   GetLicenseEntitlementResponses,
   GetLicenseEntitlementsData,
   GetLicenseEntitlementsErrors,
@@ -705,6 +708,9 @@ import type {
   UpdateLicenseData,
   UpdateLicenseEntitlementData,
   UpdateLicenseEntitlementErrors,
+  UpdateLicenseEntitlementNotesData,
+  UpdateLicenseEntitlementNotesErrors,
+  UpdateLicenseEntitlementNotesResponses,
   UpdateLicenseEntitlementResponses,
   UpdateLicenseErrors,
   UpdateLicenseFamilyData,
@@ -4765,6 +4771,66 @@ export const updateConversionRule = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Get the entitlement notes of a license version
+ *
+ * The working notes on the cells of one license version, one per entitlement that has one, ordered by entitlement slug: a text, and whether the cell is still to decide. A note grants nothing and no instance reads it. Notes on AI credit entitlements are left out while AI is off for the organization, as their grants are.
+ */
+export const getLicenseEntitlementNotes = <ThrowOnError extends boolean = false>(
+  options: Options<GetLicenseEntitlementNotesData, ThrowOnError>,
+): RequestResult<
+  GetLicenseEntitlementNotesResponses,
+  GetLicenseEntitlementNotesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetLicenseEntitlementNotesResponses,
+    GetLicenseEntitlementNotesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/licenses/{licenseSlug}/entitlement-notes",
+    ...options,
+  });
+
+/**
+ * Replace entitlement notes of a license version
+ *
+ * Replaces, in one transaction, the note of each entitlement listed: its text and whether the cell is to decide. An entry with an empty note that is not to decide removes the cell's note; an entitlement not listed keeps its own. Answers with every note of the version afterwards. A note's text may be written on a version in any state. To decide is refused on a version that is not a DRAFT (422 UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a combined entitlement (422 UpdateLicenseEntitlementNotes.EntitlementIsCombined) and on a cell the version grants (409 UpdateLicenseEntitlementNotes.EntitlementGranted), the refused entitlements listed in errors[]. Granting an entitlement clears its mark, and a version with a cell to decide is not published (409 PublishLicense.CellsToDecide). Each note is stored without its leading and trailing white space, so a note of white space only that is not to decide removes the cell's note; a note holding a NUL character is refused (422 UpdateLicenseEntitlementNotes.NulCharacterInNote), and so are entitlements the organization does not have (404 UpdateLicenseEntitlementNotes.EntitlementNotFound), each refused entry listed in errors[]. Writes no event and calls no webhook, and the write is not in the audit trail either.
+ */
+export const updateLicenseEntitlementNotes = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateLicenseEntitlementNotesData, ThrowOnError>,
+): RequestResult<
+  UpdateLicenseEntitlementNotesResponses,
+  UpdateLicenseEntitlementNotesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    UpdateLicenseEntitlementNotesResponses,
+    UpdateLicenseEntitlementNotesErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        key: "bearerAuth",
+        scheme: "bearer",
+        type: "http",
+      },
+    ],
+    url: "/licenses/{licenseSlug}/entitlement-notes",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Get all entitlements for a license
  *
  * Returns a cursor-paginated page of entitlements granted by a license, identified by its unique slug.
@@ -4791,7 +4857,7 @@ export const getLicenseEntitlements = <ThrowOnError extends boolean = false>(
 /**
  * Associate an entitlement with a license
  *
- * Associate an entitlement with a license by providing the license slug and entitlement details
+ * Associate an entitlement with a license by providing the license slug and entitlement details. The grant decides its cell: a mark to decide on it (see update-license-entitlement-notes) is cleared, and the note's text kept.
  */
 export const associateEntitlementWithLicense = <ThrowOnError extends boolean = false>(
   options: Options<AssociateEntitlementWithLicenseData, ThrowOnError>,
@@ -5049,7 +5115,7 @@ export const deprecateLicensePrice = <ThrowOnError extends boolean = false>(
 /**
  * Publish a license version
  *
- * Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. Emits LICENSE_PUBLISHED.
+ * Puts a DRAFT license version on sale: it becomes PUBLISHED, so it can be made its family's default, and its family resolves to it when the family has no default and this is its highest published version. Only a draft can be published (409 PublishLicense.NotADraft); an archived version goes back on sale with unarchive-license. A draft with an entitlement still to decide is not published (409 PublishLicense.CellsToDecide, the entitlements listed in errors[] with their slug as value). Emits LICENSE_PUBLISHED.
  */
 export const publishLicense = <ThrowOnError extends boolean = false>(
   options: Options<PublishLicenseData, ThrowOnError>,
