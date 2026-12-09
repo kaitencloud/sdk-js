@@ -134,15 +134,28 @@ function main() {
     if (test.status !== 0) {
       const output = `${test.stdout}\n${test.stderr}`;
       const ranSubtests = /^\s*--- (PASS|FAIL): TestSdkAdmission\//m.test(output);
-      if (/\[build failed\]|\[setup failed\]/.test(output) || !ranSubtests) {
+      // The variables are checked before a document's subtests start, so their
+      // failure can come with no subtest line: tell it apart from a build failure.
+      if (output.includes("VARIABLES_SENT")) {
+        console.error(
+          `\n✘ A document declares a variable the client is not said to send, or the reverse.\n` +
+            `  Update VARIABLES_SENT in scripts/graphql-admission/export-documents.mjs with what client.ts sends.`,
+        );
+      } else if (/\[build failed\]|\[setup failed\]/.test(output) || !ranSubtests) {
         console.error(
           `\n✘ The admission test no longer builds against this Kaiten: a helper it uses changed.\n` +
             `  Read the compiler's message above, and update scripts/graphql-admission/admission_test.go.`,
         );
-      } else if (output.includes("VARIABLES_SENT")) {
+      } else if (
+        /expected the scope gate's own refusal/.test(output) &&
+        !/COMPLEXITY_LIMIT_EXCEEDED|GRAPHQL_VALIDATION_FAILED|too dear|does not validate/.test(
+          output,
+        )
+      ) {
         console.error(
-          `\n✘ A document declares a variable the client is not said to send, or the reverse.\n` +
-            `  Update VARIABLES_SENT in scripts/graphql-admission/export-documents.mjs with what client.ts sends.`,
+          `\n✘ Kaiten answered the admission test before its scope gate, for another reason than the\n` +
+            `  documents: its test fixture (newTestApp's principal) or the order of its handlers changed.\n` +
+            `  Read the refusal above, and update scripts/graphql-admission/admission_test.go.`,
         );
       } else {
         console.error(
