@@ -7,22 +7,22 @@ catalog:
   # host bundler would. Pinned to the copy already in the lockfile (a vite dependency).
   esbuild: 0.28.2
   "@changesets/changelog-github": ^1.0.1
-  "@changesets/cli": ^3.0.3
-  "@graphql-codegen/cli": ^7.4.6
-  "@graphql-codegen/client-preset": ^6.2.3
+  "@changesets/cli": ^3.1.0
+  "@graphql-codegen/cli": ^8.0.0
+  "@graphql-codegen/client-preset": ^7.0.1
   "@graphql-typed-document-node/core": ^3.2.0
   "@openfeature/ofrep-provider": ^0.2.5
   "@openfeature/server-sdk": ^1.23.0
-  "@playwright/test": 1.65.0
-  "@types/node": ^26.6.6
-  "@types/react": ^19.3.0
+  "@playwright/test": 1.65.1
+  "@types/node": ^26.6.11
+  "@types/react": ^19.3.3
   "@types/react-dom": ^19.3.0
   # In lockstep with the vitest pin below; scripts/check-version-invariants.mjs holds
   # every @vitest/* entry to it.
   "@vitest/browser-playwright": 5.1.0
   "@vitest/coverage-v8": 5.1.0
   graphql: ^17.1.0
-  jsdom: ^30.0.1
+  jsdom: ^31.0.1
   react: ^19.3.1
   react-dom: ^19.3.1
   # TypeScript 7, the Go compiler, checks types and emits declarations. Tilde, not
@@ -36,7 +36,7 @@ catalog:
   # project shares a single Vitest copy. Dependabot leaves it to `vp migrate`, which
   # re-pins it with vite-plus.
   vitest: 5.1.0
-  postcss: ^8.5.32
+  postcss: ^8.5.34
   publint: ^0.3.25
   # Reads contracts/openapi.yaml in the client's tests, to check the fixtures against it.
   yaml: 2.9.1

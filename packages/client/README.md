@@ -1059,9 +1059,6 @@ are generated contract fields, including nullable unlimited `remaining`.
 The full server SDK exposes generated `Models`, `Licenses` and `Instances`
 operations for administration as well as reads.
 
-For this feature branch, the snapshots were synced from Kaiten's `main` at
-`9a49c2d5fab547ea5cb7ba17b11d595eaacdc07f` — the commit
-`.github/kaiten-contract-source.json` names — with
-`KAITEN_OPENAPI=/path/to/kaiten/app/openapi.yaml` and `KAITEN_PATH=/path/to/kaiten`,
-using the standard sync scripts. This does not add a product-to-workspace
-dependency; generation reads committed snapshots.
+Generation reads the committed snapshots in `contracts/`, which the standard sync
+scripts take from the published `@kaitencloud/openapi` and
+`@kaitencloud/graphql-schema` packages.
