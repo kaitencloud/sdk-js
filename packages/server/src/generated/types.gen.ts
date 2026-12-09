@@ -5703,6 +5703,59 @@ export type LicenseEntitlementDelivered = {
   via?: "customer_session" | "checkout_session";
 };
 
+export type LicenseEntitlementNote = {
+  /**
+   * When a note was first written on this cell
+   */
+  createdAt: string;
+  /**
+   * Who first wrote a note on this cell
+   */
+  createdBy: User;
+  /**
+   * Slug of the entitlement the note is about
+   */
+  entitlementSlug: string;
+  /**
+   * The note's text, at most 500 characters; empty when the cell is only marked to decide
+   */
+  note: string;
+  /**
+   * Whether the cell is still to decide: whether the version grants the entitlement, and with which value, is open. Only on a DRAFT version, and never on a cell the version grants.
+   */
+  toDecide: boolean;
+  /**
+   * When the note or its mark last changed
+   */
+  updatedAt: string;
+  /**
+   * Who last changed the note or its mark, a new grant clearing the mark included
+   */
+  updatedBy: User;
+};
+
+export type LicenseEntitlementNoteChanges = {
+  /**
+   * The notes to replace, one entry per entitlement, at most 500; an entitlement not listed keeps its note. A client with more splits them into several writes.
+   */
+  entries: Array<LicenseEntitlementNoteEntry>;
+};
+
+export type LicenseEntitlementNoteEntry = {
+  /**
+   * Slug of the entitlement whose note this replaces
+   */
+  entitlementSlug: string;
+  /**
+   * The note's text, at most 500 characters as sent; empty for none. Stored without its leading and trailing white space, so white space only is none too. A NUL character is refused.
+   */
+  note: string;
+  /**
+   * Mark the cell to decide. Refused on a version that is not a DRAFT (UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a cell the version grants (UpdateLicenseEntitlementNotes.EntitlementGranted) and on a combined entitlement, which is never granted (UpdateLicenseEntitlementNotes.EntitlementIsCombined).
+   */
+  toDecide: boolean;
+};
+
 export type LicenseFamilyUpdate = {
   /**
    * Another FREE family of the organization (every version of it priced FREE), whose default PUBLISHED version an instance moves to when its subscription ends. "" removes the fallback. Anything else answers 422 .InvalidFallback, an unknown family included.
@@ -23864,6 +23917,118 @@ export type UpdateConversionRuleResponses = {
 
 export type UpdateConversionRuleResponse =
   UpdateConversionRuleResponses[keyof UpdateConversionRuleResponses];
+
+export type GetLicenseEntitlementNotesData = {
+  body?: never;
+  path: {
+    /**
+     * License version slug
+     */
+    licenseSlug: string;
+  };
+  query?: never;
+  url: "/licenses/{licenseSlug}/entitlement-notes";
+};
+
+export type GetLicenseEntitlementNotesErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type GetLicenseEntitlementNotesError =
+  GetLicenseEntitlementNotesErrors[keyof GetLicenseEntitlementNotesErrors];
+
+export type GetLicenseEntitlementNotesResponses = {
+  /**
+   * OK
+   */
+  200: Array<LicenseEntitlementNote>;
+};
+
+export type GetLicenseEntitlementNotesResponse =
+  GetLicenseEntitlementNotesResponses[keyof GetLicenseEntitlementNotesResponses];
+
+export type UpdateLicenseEntitlementNotesData = {
+  body: LicenseEntitlementNoteChanges;
+  path: {
+    /**
+     * License version slug
+     */
+    licenseSlug: string;
+  };
+  query?: never;
+  url: "/licenses/{licenseSlug}/entitlement-notes";
+};
+
+export type UpdateLicenseEntitlementNotesErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Conflict
+   */
+  409: Problem;
+  /**
+   * Request Entity Too Large
+   */
+  413: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type UpdateLicenseEntitlementNotesError =
+  UpdateLicenseEntitlementNotesErrors[keyof UpdateLicenseEntitlementNotesErrors];
+
+export type UpdateLicenseEntitlementNotesResponses = {
+  /**
+   * OK
+   */
+  200: Array<LicenseEntitlementNote>;
+};
+
+export type UpdateLicenseEntitlementNotesResponse =
+  UpdateLicenseEntitlementNotesResponses[keyof UpdateLicenseEntitlementNotesResponses];
 
 export type GetLicenseEntitlementsData = {
   body?: never;

@@ -39,7 +39,7 @@
   "devDependencies": {
     "@kaitencloud/client": "workspace:*",
     "@types/node": "catalog:",
-    "openai": "^7.0.0",
+    "openai": "^7.65.0",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   },
