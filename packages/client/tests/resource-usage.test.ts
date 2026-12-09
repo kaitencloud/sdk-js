@@ -9,6 +9,7 @@ import { KaitenClient, KaitenError, normalizeResolvedEntitlements } from "../src
 import type { EntitlementUsage } from "../src/index.ts";
 import { mapPortal } from "../src/client/session-mapping.ts";
 import type * as Api from "../src/core/generated/types.gen.ts";
+import { gqlgenValidationRefusal } from "./support/gqlgen.ts";
 import { assertGraphqlResponseConforms } from "./support/graphql-conformance.ts";
 
 // Per-resource entitlements: one counter per resource of an instance, each
@@ -329,17 +330,7 @@ function graphqlServer({ knowsResources }: { knowsResources: boolean }, resource
       // What Kaiten 26.11.4 answers this document, byte for byte: gqlgen refuses
       // the fields its schema does not have before running anything, all of
       // them in one 422.
-      return new Response(
-        JSON.stringify({
-          errors: unknown.map(({ message, line, column }) => ({
-            message,
-            locations: [{ line, column }],
-            extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
-          })),
-          data: null,
-        }),
-        { status: 422, headers: { "Content-Type": "application/json" } },
-      );
+      return gqlgenValidationRefusal(...unknown);
     }
     const data = knowsResources
       ? snapshotData(resources, resources ? "RESOURCE" : "INSTANCE")
@@ -677,19 +668,11 @@ describe("what an entitlement's limit applies to", () => {
     const older = server((_request, text) => {
       const { query } = JSON.parse(text) as { query: string };
       if (/\blimitScope\b/.test(query)) {
-        return new Response(
-          JSON.stringify({
-            errors: [
-              {
-                message: 'Cannot query field "limitScope" on type "Entitlement".',
-                locations: [{ line: 40, column: 13 }],
-                extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
-              },
-            ],
-            data: null,
-          }),
-          { status: 422, headers: { "Content-Type": "application/json" } },
-        );
+        return gqlgenValidationRefusal({
+          message: 'Cannot query field "limitScope" on type "Entitlement".',
+          line: 40,
+          column: 13,
+        });
       }
       return json({ data: catalogData() });
     });

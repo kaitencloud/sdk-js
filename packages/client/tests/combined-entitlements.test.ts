@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vite-plus/test";
 
 import { KaitenClient, KaitenError, normalizeResolvedEntitlements } from "../src/index.ts";
 import type { EntitlementUsage, LicenseEntitlementRow } from "../src/index.ts";
+import { gqlgenValidationRefusal } from "./support/gqlgen.ts";
 import { assertGraphqlResponseConforms } from "./support/graphql-conformance.ts";
 
 // A combined entitlement is the weighted sum of other entitlements, its sources,
@@ -211,9 +212,7 @@ function graphqlServer(options: GraphqlServerOptions = {}) {
     const query = queryOf(text);
     if (query.includes("query EntitlementDefinitions")) {
       if (options.older) {
-        return json({
-          errors: [{ message: 'Cannot query field "usageSource" on type "Entitlement".' }],
-        });
+        return gqlgenValidationRefusal('Cannot query field "usageSource" on type "Entitlement".');
       }
       const { cursor } = (JSON.parse(text) as { variables?: { cursor?: string } }).variables ?? {};
       const index = cursor ? Number(cursor) : 0;

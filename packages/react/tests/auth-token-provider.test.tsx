@@ -158,11 +158,25 @@ function installDegradedApi() {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input as RequestInfo, init);
-      const body = request.url.includes("/graphql")
-        ? { errors: [{ message: 'Cannot query field "saleUnitFactor"' }] }
-        : request.url.includes("/customers/")
-          ? { id: "c1", slug: "acme", name: "Acme" }
-          : [];
+      // What gqlgen answers a document it cannot validate: a 422 and the GraphQL
+      // envelope (client/tests/support/gqlgen.ts records the shape).
+      if (request.url.includes("/graphql")) {
+        return new Response(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "saleUnitFactor" on type "Entitlement".',
+                extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+              },
+            ],
+            data: null,
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      const body = request.url.includes("/customers/")
+        ? { id: "c1", slug: "acme", name: "Acme" }
+        : [];
 
       return new Response(JSON.stringify(body), {
         status: 200,
