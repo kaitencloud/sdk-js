@@ -4,7 +4,7 @@
 import type * as React from "react";
 
 import { cn } from "../../lib/utils.ts";
-import { getUsageCeiling, getUsageState, getUsageTone } from "./usage-state.ts";
+import { getUsageCeiling, getUsageState, getUsageTone, type UsageState } from "./usage-state.ts";
 
 /**
  * The allowance, drawn on the track even while unused so a soft limit shows before anyone reaches
@@ -31,6 +31,11 @@ export interface ProgressBarProps extends React.ComponentProps<"div"> {
    * limit and `max` is the end of the track.
    */
   overagePercent?: number | null;
+  /**
+   * Where the quota stands, when the caller read it elsewhere than from these figures: a combined
+   * entitlement's comes from its sources (see `readQuota`). Read from the figures without it.
+   */
+  state?: UsageState | null;
   fillClassName?: string;
 }
 
@@ -51,12 +56,13 @@ export function ProgressBar({
   value,
   max,
   overagePercent,
+  state: readState,
   className,
   fillClassName,
   ...props
 }: ProgressBarProps) {
   const ceiling = getUsageCeiling(max, overagePercent);
-  const state = getUsageState(value, max, overagePercent);
+  const state = readState ?? getUsageState(value, max, overagePercent);
   const tone = getUsageTone(state);
   // Room past the grant. Not `overagePercent > 0` alone: a grant of nothing has an allowance of
   // nothing, so there is no band to draw.

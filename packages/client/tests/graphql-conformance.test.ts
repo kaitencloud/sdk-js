@@ -23,12 +23,17 @@
 import { describe, expect, test } from "vite-plus/test";
 import { parse, validate } from "graphql";
 
-import { LICENSING_CATALOG_QUERY, LICENSING_SNAPSHOT_QUERY } from "../src/graphql/documents.ts";
+import {
+  ENTITLEMENT_DEFINITIONS_QUERY,
+  LICENSING_CATALOG_QUERY,
+  LICENSING_SNAPSHOT_QUERY,
+} from "../src/graphql/documents.ts";
 import { committedSchema, findSchemaViolations } from "./support/graphql-conformance.ts";
 
 const OPERATIONS = [
   ["LicensingSnapshot", LICENSING_SNAPSHOT_QUERY.toString()],
   ["LicensingCatalog", LICENSING_CATALOG_QUERY.toString()],
+  ["EntitlementDefinitions", ENTITLEMENT_DEFINITIONS_QUERY.toString()],
 ] as const;
 
 describe("the shipped GraphQL operations", () => {
@@ -53,7 +58,7 @@ describe("the shipped GraphQL operations", () => {
   // entitlement groups multiply under it. At a page of 200 licenses the snapshot
   // costs 1,758,813 and is refused on every Kaiten release; at 25, 251,363.
   // Kaiten's own tests price these two documents at a page of 25.
-  test.each(OPERATIONS)(
+  test.each(OPERATIONS.filter(([, document]) => document.includes("licenses(")))(
     "%s asks for a page of licenses the complexity limit admits",
     (_, document) => {
       const pages = [...document.matchAll(/licenses\(limit: (\d+)/g)].map((match) =>

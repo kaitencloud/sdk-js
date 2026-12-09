@@ -29,6 +29,8 @@ function toUsage(
       : {}),
     ...(entitlement.currentPeriodEnd ? { currentPeriodEnd: entitlement.currentPeriodEnd } : {}),
     ...(entitlement.resources ? { resources: entitlement.resources } : {}),
+    // A combined entitlement's breakdown, as the REST usage row carries it.
+    ...(entitlement.sources ? { sources: entitlement.sources } : {}),
   };
 }
 

@@ -167,6 +167,59 @@ export const LICENSING_SNAPSHOT_QUERY = graphql(`
 `);
 
 /**
+ * Entitlement definitions, read for the entitlements an instance has that no
+ * licence grants: a combined entitlement, which nobody is granted, and one only
+ * an add-on or the instance's exception grants. The licences' grants carry the
+ * definition of everything else.
+ *
+ * The presentation fields are the licences' selection, plus `usageSource`,
+ * `limitScope` and a combined entitlement's `sources` with their weights, which
+ * only a Kaiten with combined and per-resource entitlements knows: an older one
+ * refuses the document, and the client reads the definitions it needs one by
+ * one over REST instead.
+ *
+ * The sources are read here, and not on the snapshot's usage rows, which carry
+ * them too: under `customer.instances.entitlementUsage` they would cost about
+ * 500,000 of complexity and push the snapshot past the API's limit of 400,000.
+ * Their usage and limit are each source's own, which the snapshot resolves
+ * beside the combined entitlement. This document costs 53,600.
+ */
+export const ENTITLEMENT_DEFINITIONS_QUERY = graphql(`
+  query EntitlementDefinitions($cursor: String) {
+    entitlements(limit: 200, cursor: $cursor) {
+      items {
+        id
+        name
+        slug
+        description
+        type
+        icon
+        unitSingular
+        unitPlural
+        saleUnitSingular
+        saleUnitPlural
+        saleUnitFactor
+        userFacing
+        displayOrder
+        usageSource
+        limitScope
+        sources {
+          entitlementSlug
+          weight
+        }
+        entitlementGroups {
+          id
+          name
+          slug
+        }
+      }
+      hasMore
+      nextCursor
+    }
+  }
+`);
+
+/**
  * The catalog on its own, and — with `$cursor` — every page of it after the
  * first.
  *

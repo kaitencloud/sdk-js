@@ -3,6 +3,7 @@
 
 import {
   getCustomer as getCustomerApi,
+  getEntitlement as getEntitlementApi,
   getEntitlementGroupUsage,
   getEntitlementUsageMetrics,
   getEntitlementsUsageMetrics,
@@ -20,6 +21,7 @@ import {
   reportEntitlementUsageMetric,
 } from "../core/index.ts";
 import type {
+  Entitlement as ApiEntitlement,
   KaitenClientConfig,
   PageEntitlementResource,
   PublicCatalog,
@@ -43,6 +45,7 @@ import {
   planFromLicense,
   resolveLicenseTerm,
 } from "./normalize.ts";
+import type { EntitlementDefinitionRow } from "./normalize.ts";
 import { catalogQuery, mapPublicCatalog } from "./billing.ts";
 import { KaitenTransport } from "../core/index.ts";
 import { createModelsModule, createConversionRulesModule } from "../ai/catalog.ts";
@@ -50,14 +53,20 @@ import type { KaitenModelsModule, KaitenConversionRulesModule } from "../ai/cata
 import { createAiModule } from "../ai/module.ts";
 import { assertResourceKey } from "./resource-key.ts";
 import type { KaitenAiModule } from "../ai/module.ts";
-import { LICENSING_CATALOG_QUERY, LICENSING_SNAPSHOT_QUERY } from "../graphql/documents.ts";
+import {
+  ENTITLEMENT_DEFINITIONS_QUERY,
+  LICENSING_CATALOG_QUERY,
+  LICENSING_SNAPSHOT_QUERY,
+} from "../graphql/documents.ts";
 import { refusedSelections, withoutSelections } from "../graphql/newer-selections.ts";
 import type {
+  EntitlementDefinitionsQuery,
   LicensingCatalogQuery,
   LicensingSnapshotQuery,
 } from "../graphql/generated/graphql.ts";
 import type {
   Customer,
+  EntitlementDefinitionRef,
   EntitlementGroupUsageItem,
   EntitlementProvenance,
   EntitlementUsage,
@@ -267,6 +276,43 @@ function usageRowFromGraphql(row: GraphQLUsageRow): EntitlementUsage {
  */
 function catalogDefinitions(catalog: CatalogData): LicenseEntitlementRow[] {
   return [...catalog.entitlementsByLicense.values()].flat();
+}
+
+/**
+ * The slugs of the usage rows no definition at hand names: what the instance
+ * has beyond every licence's grants. A combined entitlement is always one, since
+ * nobody is granted it, and so is an entitlement only an add-on or the
+ * instance's exception grants. A row that names no layer is left out, as
+ * `normalizeResolvedEntitlements` leaves it out.
+ */
+function undefinedUsageSlugs(
+  usageRows: readonly EntitlementUsage[],
+  known: readonly EntitlementDefinitionRow[],
+): string[] {
+  const knownSlugs = new Set(known.map((row) => row.entitlementSlug));
+  return [
+    ...new Set(
+      usageRows
+        .filter((row) => row.source != null && !knownSlugs.has(row.entitlementSlug))
+        .map((row) => row.entitlementSlug),
+    ),
+  ];
+}
+
+/**
+ * An entitlement's definition, as GraphQL or REST answers it, as a row
+ * `normalizeResolvedEntitlements` reads: it takes the definition's
+ * presentation, groups, `usageSource` and `limitScope` off `entitlement`.
+ */
+function definitionRow(
+  definition: EntitlementDefinitionRef & { type?: string | null },
+): EntitlementDefinitionRow {
+  return {
+    entitlementSlug: definition.slug,
+    entitlementName: definition.name,
+    ...(definition.type ? { entitlementType: definition.type } : {}),
+    entitlement: definition,
+  };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -977,6 +1023,85 @@ export class KaitenClient implements KaitenClientLike {
     return this.newerQuery<LicensingSnapshotQuery>(LICENSING_SNAPSHOT_QUERY.toString(), variables);
   }
 
+  /**
+   * `known` and the definitions of what the usage rows hold beyond them: the
+   * entitlements the instance has that no licence grants, a combined one above
+   * all, whose usage row is all the snapshot would otherwise have of it. Without
+   * its definition it would show under its slug, with no unit, icon or order,
+   * and whether the vendor shows it to customers (`userFacing`) would be lost.
+   *
+   * One GraphQL read of the organization's definitions, following its cursor
+   * only until every slug is found. A Kaiten that refuses it (one that predates
+   * `usageSource` and `limitScope`, or one without GraphQL) is read one
+   * definition at a time over REST. A definition that cannot be read leaves its
+   * entitlement as it was before, named by its slug, and says so through
+   * `onDegraded`; the snapshot itself never fails on it.
+   */
+  private async withMissingDefinitions(
+    usageRows: readonly EntitlementUsage[],
+    known: readonly EntitlementDefinitionRow[],
+  ): Promise<readonly EntitlementDefinitionRow[]> {
+    const missing = undefinedUsageSlugs(usageRows, known);
+    if (missing.length === 0) return known;
+    let found: EntitlementDefinitionRow[];
+    try {
+      found = await this.definitionsGraphQL(new Set(missing));
+    } catch {
+      const settled = await Promise.allSettled(
+        missing.map((slug) => this.getEntitlementDefinition(slug)),
+      );
+      found = [];
+      for (const result of settled) {
+        if (result.status === "fulfilled") found.push(result.value);
+        else this.reportDegraded("getLicensingSnapshot.definitions", result.reason);
+      }
+    }
+    return [...known, ...found];
+  }
+
+  /** The definitions of `slugs` among the organization's, read over GraphQL. */
+  private async definitionsGraphQL(
+    slugs: ReadonlySet<string>,
+  ): Promise<EntitlementDefinitionRow[]> {
+    const found: EntitlementDefinitionRow[] = [];
+    let cursor: string | undefined;
+    for (let index = 0; index < MAX_LIST_PAGES; index += 1) {
+      const page: EntitlementDefinitionsQuery["entitlements"] | undefined = (
+        await this.graphqlRequest<EntitlementDefinitionsQuery>(
+          ENTITLEMENT_DEFINITIONS_QUERY.toString(),
+          cursor ? { cursor } : undefined,
+        )
+      ).entitlements;
+      if (!Array.isArray(page?.items)) throw new Error("GraphQL response has no entitlements");
+      for (const item of page.items) {
+        if (slugs.has(item.slug)) found.push(definitionRow(item));
+      }
+      // What was not found by the last page is not defined, or not readable:
+      // it keeps its slug, as before. A cursor that does not move ends the
+      // read the same way, since only presentation is at stake.
+      if (found.length === slugs.size || !page.hasMore || !page.nextCursor) break;
+      if (page.nextCursor === cursor) break;
+      cursor = page.nextCursor;
+    }
+    return found;
+  }
+
+  /** One entitlement's definition, `GET /entitlements/{entitlementSlug}`. */
+  private async getEntitlementDefinition(
+    entitlementSlug: string,
+  ): Promise<EntitlementDefinitionRow> {
+    const definition = (await this.transport.run(
+      (client) => getEntitlementApi({ client, path: { entitlementSlug } }),
+      `getEntitlement(${entitlementSlug})`,
+    )) as ApiEntitlement | null;
+    if (typeof definition?.name !== "string") {
+      throw new Error(
+        `getEntitlement(${entitlementSlug}): the answer is no entitlement definition`,
+      );
+    }
+    return definitionRow({ ...definition, slug: definition.slug ?? entitlementSlug });
+  }
+
   // Fetches the composed snapshot data in one GraphQL round-trip. Returns null
   // when the customer does not exist so the caller falls back to REST (whose
   // 404 is the canonical not-found error shape).
@@ -1040,11 +1165,11 @@ export class KaitenClient implements KaitenClientLike {
     };
   }
 
-  private assembleSnapshotGraphQL(
+  private async assembleSnapshotGraphQL(
     data: SnapshotGraphQLData,
     customerId: string,
     instanceId: string | undefined,
-  ): LicensingSnapshot {
+  ): Promise<LicensingSnapshot> {
     const plans = normalizePlansResponse(data.catalog.plans);
 
     // Same selection semantics as the REST path: the explicit instance is
@@ -1074,10 +1199,11 @@ export class KaitenClient implements KaitenClientLike {
       // what the request bothered to ask for. That is the precondition the flag
       // was waiting on, and it is the only condition under which dropping it is
       // safe — reinstate it the moment this document stops selecting the bounds.
+      const usage = data.usageByInstance.get(instance.slug) ?? [];
       entitlements = normalizeResolvedEntitlements(
         data.catalog.entitlementsByLicense.get(instance.licenseSlug) ?? [],
-        data.usageByInstance.get(instance.slug) ?? [],
-        { definitions: catalogDefinitions(data.catalog) },
+        usage,
+        { definitions: await this.withMissingDefinitions(usage, catalogDefinitions(data.catalog)) },
       );
     }
 
@@ -1171,11 +1297,12 @@ export class KaitenClient implements KaitenClientLike {
       ]);
       license = resolvedLicense;
       const usageUnavailable = usage === USAGE_UNAVAILABLE;
-      entitlements = normalizeResolvedEntitlements(
-        licenseEntitlements,
-        usageUnavailable ? null : (usage as EntitlementUsage[] | null),
-        { usageUnavailable, definitions: catalogDefinitions(catalog) },
-      );
+      const usageRows = usageUnavailable ? null : (usage as EntitlementUsage[] | null);
+      const known = [...catalogDefinitions(catalog), ...(licenseEntitlements ?? [])];
+      entitlements = normalizeResolvedEntitlements(licenseEntitlements, usageRows, {
+        usageUnavailable,
+        definitions: usageRows ? await this.withMissingDefinitions(usageRows, known) : known,
+      });
     }
 
     return {

@@ -42,6 +42,20 @@ export type LicenseLifecycleState = "ARCHIVED" | "DRAFT" | "PUBLISHED";
 /** License type enumeration */
 export type LicenseType = "COMMUNITY" | "DEVELOPMENT" | "PAID" | "TRIAL";
 
+/** Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from. */
+export type UsageSource =
+  /**
+   * The vendor's code reports it, and Kaiten folds each report with the
+   * aggregation method. The default.
+   */
+  | "CALCULATED_USAGE"
+  /**
+   * The weighted sum of the usage of other entitlements, its sources, computed
+   * when it is read, for display only: nothing is stored for it and nothing is
+   * enforced on it.
+   */
+  | "COMBINED_USAGE";
+
 export type LicensingSnapshotQueryVariables = Exact<{
   customerId?: string | null | undefined;
   customerSlug?: string | null | undefined;
@@ -133,6 +147,36 @@ export type LicensingSnapshotQuery = {
       }>;
     }>;
   } | null;
+};
+
+export type EntitlementDefinitionsQueryVariables = Exact<{
+  cursor?: string | null | undefined;
+}>;
+
+export type EntitlementDefinitionsQuery = {
+  entitlements: {
+    hasMore: boolean;
+    nextCursor: string | null;
+    items: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      description: string | null;
+      type: EntitlementType | null;
+      icon: string | null;
+      unitSingular: string | null;
+      unitPlural: string | null;
+      saleUnitSingular: string | null;
+      saleUnitPlural: string | null;
+      saleUnitFactor: number | null;
+      userFacing: boolean | null;
+      displayOrder: number | null;
+      usageSource: UsageSource | null;
+      limitScope: EntitlementLimitScope | null;
+      sources: Array<{ entitlementSlug: string; weight: string }> | null;
+      entitlementGroups: Array<{ id: string; name: string; slug: string }> | null;
+    }>;
+  };
 };
 
 export type LicensingCatalogQueryVariables = Exact<{
@@ -314,6 +358,43 @@ export const LicensingSnapshotDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<LicensingSnapshotQuery, LicensingSnapshotQueryVariables>;
+export const EntitlementDefinitionsDocument = new TypedDocumentString(`
+    query EntitlementDefinitions($cursor: String) {
+  entitlements(limit: 200, cursor: $cursor) {
+    items {
+      id
+      name
+      slug
+      description
+      type
+      icon
+      unitSingular
+      unitPlural
+      saleUnitSingular
+      saleUnitPlural
+      saleUnitFactor
+      userFacing
+      displayOrder
+      usageSource
+      limitScope
+      sources {
+        entitlementSlug
+        weight
+      }
+      entitlementGroups {
+        id
+        name
+        slug
+      }
+    }
+    hasMore
+    nextCursor
+  }
+}
+    `) as unknown as TypedDocumentString<
+  EntitlementDefinitionsQuery,
+  EntitlementDefinitionsQueryVariables
+>;
 export const LicensingCatalogDocument = new TypedDocumentString(`
     query LicensingCatalog($cursor: String) {
   licenses(limit: 25, cursor: $cursor) {

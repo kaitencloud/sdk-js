@@ -164,6 +164,35 @@ export function getUsageTone(state: UsageState): UsageTone {
 }
 
 /**
+ * Where a combined entitlement stands, from what its figures say and what its sources say.
+ *
+ * A combined entitlement is the weighted sum of other entitlements, its sources, and Kaiten enforces
+ * nothing on it: its limit is the sum of its sources' limits with no allowance, so past it, its
+ * sources can still be inside their own allowances and accepting reports. Its `status`, which the
+ * client derives from the sources, is what says whether usage is refused: `over_limit` once every
+ * source refuses it, `near_limit` as soon as one is near or past its own limit.
+ *
+ * So the figures decide below the wall, and the sources decide the wall: spent only when every source
+ * is, past the summed grant but still served (`in_allowance`) otherwise, and at least near it while a
+ * source is.
+ */
+function combinedUsageState(
+  measured: UsageState,
+  status: ResolvedEntitlement["status"] | undefined,
+): UsageState {
+  if (status === "over_limit") {
+    return measured === "over_limit" ? "over_limit" : "at_limit";
+  }
+  if (measured === "at_limit" || measured === "over_limit") {
+    return "in_allowance";
+  }
+  if (status === "near_limit" && (measured === "healthy" || measured === "watch")) {
+    return "near_limit";
+  }
+  return measured;
+}
+
+/**
  * Where a customer's quota stands, read off a resolved entitlement.
  *
  * `state` is `null` when none can be computed: the usage read failed (`unavailable`), so how much
@@ -200,13 +229,15 @@ export function readQuota(
     | "limitValue"
     | "unlimited"
     | "usageUnavailable"
-  >,
+  > &
+    Partial<Pick<ResolvedEntitlement, "combined" | "status">>,
 ): QuotaReading {
   const granted = entitlement.limitValue.type === "number" ? entitlement.limitValue.value : null;
   const limit = entitlement.unlimited === true || hasNoCeiling(granted) ? null : granted;
   const unavailable = entitlement.usageUnavailable === true;
   const used = entitlement.currentValue?.type === "number" ? entitlement.currentValue.value : 0;
   const overagePercent = getAllowancePercent(entitlement.limitCapExceededOveragePercent);
+  const measured = getUsageState(used, limit, overagePercent);
 
   return {
     used,
@@ -215,7 +246,12 @@ export function readQuota(
     ceiling: getUsageCeiling(limit, overagePercent),
     ratio: getUsageRatio(used, limit, overagePercent),
     unavailable,
-    state: unavailable ? null : getUsageState(used, limit, overagePercent),
+    // A combined entitlement is the sum of others, which decide whether usage is refused.
+    state: unavailable
+      ? null
+      : entitlement.combined && measured !== "unbounded"
+        ? combinedUsageState(measured, entitlement.status)
+        : measured,
     percentOfGrant: limit !== null && limit > 0 ? Math.round((used / limit) * 100) : 0,
   };
 }

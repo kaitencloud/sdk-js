@@ -11,7 +11,10 @@ import { useEntitlements } from "./use-kaiten-entitlements.ts";
 import { useResourceUsage } from "./use-resource-usage.ts";
 
 export interface EntitlementCheckOptions {
-  /** Minimum remaining numeric units required for NUMBER entitlements. */
+  /**
+   * Minimum remaining numeric units required for NUMBER entitlements. Not read
+   * on a combined entitlement, which has no remaining units: check its sources.
+   */
   min?: number;
   /**
    * Check one resource, on an entitlement that counts per resource
@@ -72,6 +75,13 @@ export interface EntitlementCheckResult {
  * other one answers `allowed: false` though the customer holds it. Decide such an entitlement
  * from your backend, with a management token, or behind a flag. An older Kaiten lists every
  * entitlement, internal counters included.
+ *
+ * A combined entitlement (`entitlement.combined`, the weighted sum of other entitlements) is no
+ * quota: Kaiten computes it for display, enforces nothing on it and refuses reports to it. Gate
+ * on its sources, which are what a report counts against. Checked anyway, it is allowed while at
+ * least one of its sources still accepts usage (`status` is not `over_limit`), `remaining` is
+ * null and `min` is not read. A customer session's portal does not say that an entitlement is
+ * combined, so there it reads as an ordinary quota.
  */
 export function useEntitlementCheck(
   entitlementSlug: string,
@@ -129,7 +139,8 @@ export function useEntitlementCheck(
     // term (`snapshot.licenseTerm`) is information for a screen to show. Billing
     // never moves `endLicenseDate`, so a gate that read it would close on a
     // customer whose subscription renewed, and whom the server still serves. The
-    // server enforces; the SDK only reflects what it enforces.
+    // server enforces; the SDK only reflects what it enforces. A combined
+    // entitlement is the one row it enforces nothing on: see below.
     if (entitlement.limitValue.type === "boolean") {
       return {
         allowed: entitlement.limitValue.value === true,
@@ -230,6 +241,23 @@ export function useEntitlementCheck(
           limit,
           percentage: 0,
           percentageUsed: null,
+          remaining: null,
+          isUnlimited: false,
+          entitlement,
+          isLoading,
+          error: error ?? resourceError,
+        };
+      }
+
+      // A combined entitlement caps nothing: the server refuses reports to its
+      // sources, never to it. It is open while one of them still takes usage.
+      if (entitlement.combined) {
+        return {
+          allowed: entitlement.status !== "over_limit",
+          current,
+          limit,
+          percentage: limit > 0 ? (current / limit) * 100 : 0,
+          percentageUsed: entitlement.percentageUsed ?? null,
           remaining: null,
           isUnlimited: false,
           entitlement,

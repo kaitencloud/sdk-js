@@ -154,6 +154,34 @@ function quota(overrides: Record<string, unknown> = {}) {
   } as Parameters<typeof readQuota>[0];
 }
 
+test("a combined entitlement past its summed grant is in an allowance while a source is served", () => {
+  // The sum of two sources' grants, with no allowance of its own: Kaiten enforces nothing on it.
+  const combined = (used: number, status: string) =>
+    readQuota(
+      quota({
+        limitValue: { type: "number", value: 200 },
+        currentValue: { type: "number", value: used },
+        limitCapExceededOveragePercent: 0,
+        combined: true,
+        status,
+      }),
+    ).state;
+
+  expect(combined(210, "near_limit")).toBe("in_allowance");
+  expect(combined(200, "near_limit")).toBe("in_allowance");
+  // Only once every source refuses usage is it spent.
+  expect(combined(240, "over_limit")).toBe("over_limit");
+  expect(combined(200, "over_limit")).toBe("at_limit");
+  // A source near or past its own limit is worth a look, whatever the total says.
+  expect(combined(60, "near_limit")).toBe("near_limit");
+  expect(combined(60, "enabled")).toBe("healthy");
+  expect(combined(170, "enabled")).toBe("near_limit");
+  // An entitlement that is not combined reads its figures alone.
+  expect(
+    readQuota(quota({ currentValue: { type: "number", value: 130 }, status: "enabled" })).state,
+  ).toBe("over_limit");
+});
+
 test("an entitlement is read for its figures, its ceiling and its state", () => {
   const reading = readQuota(quota());
   expect(reading).toMatchObject({

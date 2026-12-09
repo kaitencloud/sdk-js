@@ -968,3 +968,96 @@ test("a customer session says its words in French", async () => {
   expect(within(rowOf("Workspaces")).getByText("12 / Illimité")).toBeDefined();
   expect(screen.getByRole("list", { name: "Usage" })).toBeDefined();
 });
+
+// --- A combined entitlement ------------------------------------------------------------------
+
+/**
+ * `gpt` and `claude`, each with a 20% allowance, summed one for one into `ai_total`, whose usage row is
+ * all an instance has of it: nobody is granted a combined entitlement.
+ */
+function installCombined(gpt: number, claude: number, userFacing: boolean) {
+  const base = snapshotOf([]);
+  const grant = (slug: string, name: string) => ({
+    entitlementSlug: slug,
+    entitlementName: name,
+    entitlementType: "NUMBER",
+    licenseSlug: LICENSE.slug,
+    value: { type: "number" as const, value: 100 },
+    limitCapExceededOveragePercent: 20,
+    entitlement: { slug, name, userFacing: true },
+  });
+  const row = (slug: string, used: number, limit: number, overage: number) => ({
+    entitlementId: `e-${slug}`,
+    entitlementSlug: slug,
+    licenseId: LICENSE.id,
+    licenseSlug: LICENSE.slug,
+    value: { type: "number" as const, value: used },
+    limit: { type: "number" as const, value: limit },
+    limitCapExceededOveragePercent: overage,
+    source: "license",
+  });
+  kaitenClientMock.state.snapshot = {
+    ...base,
+    entitlements: normalizeResolvedEntitlements(
+      [grant("gpt", "GPT credits"), grant("claude", "Claude credits")],
+      [
+        row("gpt", gpt, 100, 20),
+        row("claude", claude, 100, 20),
+        {
+          ...row("ai_total", gpt + claude, 200, 0),
+          sources: [
+            { entitlementSlug: "gpt", weight: "1", usage: gpt, limit: 100 },
+            { entitlementSlug: "claude", weight: "1", usage: claude, limit: 100 },
+          ],
+        },
+      ],
+      {
+        definitions: [
+          {
+            entitlementSlug: "ai_total",
+            entitlementName: "AI credits",
+            entitlementType: "NUMBER",
+            entitlement: {
+              slug: "ai_total",
+              name: "AI credits",
+              userFacing,
+              usageSource: "COMBINED_USAGE",
+            },
+          },
+        ],
+      },
+    ),
+  };
+  kaitenClientMock.state.catalog = { plans: [], branding: { removable: false } };
+}
+
+test("a combined total past its summed grant reads as served while its sources are", async () => {
+  installCombined(110, 100, true);
+  mount(<LicenseUsage />);
+  await settled();
+
+  // 210 of a 200 total with no allowance would read over the limit, and red; each source still takes
+  // reports up to 120, so the total is past what was bought and still served.
+  expect(rowOf("AI credits").dataset.usageState).toBe("in_allowance");
+  expect(barNamed("AI credits: 210 / 200").getAttribute("data-usage-state")).toBe("in_allowance");
+});
+
+test("a combined total is spent once every source is", async () => {
+  installCombined(120, 120, true);
+  mount(<LicenseUsage />);
+  await settled();
+
+  expect(rowOf("AI credits").dataset.usageState).toBe("over_limit");
+});
+
+test("a combined total the vendor keeps internal is not listed", async () => {
+  installCombined(10, 10, false);
+  mount(<LicenseUsage />);
+  await settled();
+
+  expect(screen.queryByText("AI credits")).toBeNull();
+  expect(rows().map((row) => row.querySelector("p")?.textContent)).toEqual([
+    "Claude credits",
+    "GPT credits",
+  ]);
+});

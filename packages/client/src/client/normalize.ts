@@ -3,6 +3,7 @@
 
 import { getMaximumAllowedUsage, UNLIMITED_THRESHOLD } from "../domain/entitlement-usage.ts";
 import type {
+  CombinedEntitlementSource,
   EntitlementLimitScope,
   EntitlementPresentation,
   EntitlementType,
@@ -101,7 +102,7 @@ export function defaultActions(): PortalAction[] {
 // (machine-matchable — this is what `useUsageGroup(groupSlug)` filters on). Before
 // this mapping the signal was dropped, leaving category/tags permanently undefined
 // and the grouping code paths dead against real data.
-function rowGroups(row: LicenseEntitlementRow): LicenseEntitlementRow["entitlementGroups"] {
+function rowGroups(row: EntitlementDefinitionRow): LicenseEntitlementRow["entitlementGroups"] {
   return row.entitlementGroups ?? row.entitlement?.entitlementGroups;
 }
 
@@ -117,7 +118,7 @@ function groupTags(groups: LicenseEntitlementRow["entitlementGroups"]): string[]
 // Presentation metadata rides on the full entitlement definition (GraphQL read
 // path only — the REST projection drops it). Absent definition = all undefined,
 // which components treat as "visible, unordered, unitless" for compatibility.
-function rowPresentation(row: LicenseEntitlementRow): EntitlementPresentation & {
+function rowPresentation(row: EntitlementDefinitionRow): EntitlementPresentation & {
   description?: string | null;
 } {
   const definition = row.entitlement;
@@ -140,7 +141,7 @@ function rowPresentation(row: LicenseEntitlementRow): EntitlementPresentation & 
 
 // What the grant's limit applies to, from the definition when the read carried
 // it (GraphQL, Kaiten 26.12.0 or later). Left out, not guessed, otherwise.
-function rowLimitScope(row: LicenseEntitlementRow): { limitScope?: EntitlementLimitScope } {
+function rowLimitScope(row: EntitlementDefinitionRow): { limitScope?: EntitlementLimitScope } {
   const limitScope = row.entitlement?.limitScope;
   return limitScope ? { limitScope } : {};
 }
@@ -256,6 +257,115 @@ function rowOwnLimit(usage: EntitlementUsage): EntitlementValue | undefined {
   return value?.type && value.type !== "number" ? value : undefined;
 }
 
+/**
+ * What `normalizeResolvedEntitlements` reads off a definition: the name, type,
+ * groups and presentation of an entitlement, never its value. A licence's grant
+ * row is one, and so is a definition read on its own.
+ */
+export type EntitlementDefinitionRow = Pick<
+  LicenseEntitlementRow,
+  "entitlementSlug" | "entitlementName" | "entitlementType" | "entitlementGroups" | "entitlement"
+>;
+
+/**
+ * What a usage row and its definition say about a combined entitlement: the
+ * marker, its sources and the definition's `usageSource`.
+ *
+ * The REST usage read carries the sources, each with its usage and limit; the
+ * GraphQL snapshot does not select them (they would take it past the API's
+ * complexity limit), and the definition read on its own names them with their
+ * weights. Those have no figures yet (`NaN`): `withSourceFigures` takes them
+ * from the sources resolved beside the combined entitlement. A row with
+ * `sources`, or a definition that says `COMBINED_USAGE`, is combined.
+ */
+function rowCombination(
+  definition: EntitlementDefinitionRow | undefined,
+  usage: EntitlementUsage | undefined,
+): Pick<ResolvedEntitlement, "combined" | "sources" | "usageSource"> {
+  const usageSource = definition?.entitlement?.usageSource ?? undefined;
+  const defined = definition?.entitlement?.sources;
+  const sources = Array.isArray(usage?.sources)
+    ? usage.sources.map((source): CombinedEntitlementSource => ({
+        entitlementSlug: source.entitlementSlug,
+        weight: source.weight,
+        usage: source.usage,
+        limit: source.limit,
+      }))
+    : Array.isArray(defined)
+      ? defined.map((source): CombinedEntitlementSource => ({
+          entitlementSlug: source.entitlementSlug,
+          weight: source.weight ?? "1",
+          usage: Number.NaN,
+          limit: Number.NaN,
+        }))
+      : undefined;
+  const combined = sources !== undefined || usageSource === "COMBINED_USAGE";
+  return {
+    ...(combined ? { combined: true as const } : {}),
+    ...(sources ? { sources } : {}),
+    ...(usageSource ? { usageSource } : {}),
+  };
+}
+
+/**
+ * A combined entitlement's sources, with the figures its definition did not
+ * give: each source's own usage and effective limit (`-1` when unlimited), as
+ * the API's usage read gives them. A source the instance is not granted, which
+ * that read leaves out, is left out too.
+ */
+function withSourceFigures(
+  sources: CombinedEntitlementSource[],
+  resolved: readonly ResolvedEntitlement[],
+): CombinedEntitlementSource[] {
+  return sources.flatMap((source) => {
+    if (!Number.isNaN(source.usage)) return [source];
+    const own = resolved.find((candidate) => candidate.slug === source.entitlementSlug);
+    if (!own || own.limitValue.type !== "number") return [];
+    return [
+      {
+        ...source,
+        usage: own.currentValue?.type === "number" ? own.currentValue.value : 0,
+        limit: own.unlimited ? -1 : own.limitValue.value,
+      },
+    ];
+  });
+}
+
+/**
+ * Where a combined entitlement stands, read off its sources: Kaiten enforces
+ * nothing on the total, and its limit has no allowance, so measuring it as a
+ * quota would call it over its limit while every source still accepts usage,
+ * and healthy while one of them refuses it.
+ *
+ * `over_limit` once every source the instance has refuses usage, `near_limit`
+ * from 80% of the total or as soon as one source is near or past its own limit,
+ * `enabled` otherwise. A source is read as resolved beside it, with its own
+ * allowance; one the resolved list lacks, from the row's figures as a hard
+ * limit.
+ */
+export function combinedStatus(
+  entitlement: ResolvedEntitlement,
+  resolved: readonly ResolvedEntitlement[],
+): ResolvedEntitlement["status"] {
+  if (entitlement.unlimited || entitlement.usageUnavailable) return entitlement.status;
+  const statuses = (entitlement.sources ?? []).map((source) => {
+    const own = resolved.find((candidate) => candidate.slug === source.entitlementSlug);
+    if (own) return own.status;
+    if (source.limit < 0) return "enabled";
+    if (source.usage >= source.limit) return "over_limit";
+    return source.limit > 0 && source.usage / source.limit >= 0.8 ? "near_limit" : "enabled";
+  });
+  if (statuses.length > 0 && statuses.every((status) => status === "over_limit")) {
+    return "over_limit";
+  }
+  const limit = entitlement.limitValue.type === "number" ? entitlement.limitValue.value : 0;
+  const current = entitlement.currentValue?.type === "number" ? entitlement.currentValue.value : 0;
+  if (statuses.some((status) => status === "over_limit" || status === "near_limit")) {
+    return "near_limit";
+  }
+  return limit > 0 && current / limit >= 0.8 ? "near_limit" : "enabled";
+}
+
 /** The type of an entitlement nothing defines, read off its value. */
 function typeOfValue(value: EntitlementValue): EntitlementType {
   return value.type === "number" ? "NUMBER" : value.type === "boolean" ? "BOOLEAN" : "CONFIG";
@@ -273,10 +383,15 @@ function typeOfValue(value: EntitlementValue): EntitlementType {
  * its own, valued by the row alone.
  *
  * Such a row carries no name, type or presentation. `options.definitions`
- * lends them: the grant rows of any licence, read only for the definition of
- * an entitlement the instance's licence does not grant (another licence that
- * sells it is where its name and icon are). Without one, the slug names it and
- * its value types it.
+ * lends them: the grant rows of any licence, or definitions read on their own,
+ * looked up only for an entitlement the instance's licence does not grant
+ * (another licence that sells it is where its name and icon are, and a combined
+ * entitlement, which nobody is granted, has its definition alone). Without one,
+ * the slug names it and its value types it.
+ *
+ * A combined entitlement (a row with `sources`) is marked `combined` and
+ * measured as no ceiling: its `status` comes from its sources. See
+ * `ResolvedEntitlement.combined`.
  *
  * A row that does not name its layer adds nothing: a server that predates the
  * effective read answers one row per licence grant, and nothing else.
@@ -304,7 +419,7 @@ export function normalizeResolvedEntitlements(
      * groups of an entitlement the instance's licence does not grant. Their
      * values are never read: what the instance is entitled to is its usage row's.
      */
-    definitions?: readonly LicenseEntitlementRow[] | null;
+    definitions?: readonly EntitlementDefinitionRow[] | null;
   },
 ): ResolvedEntitlement[] {
   const usageUnavailable = options?.usageUnavailable === true;
@@ -315,12 +430,13 @@ export function normalizeResolvedEntitlements(
   const resolve = (
     id: string,
     slug: string,
-    definition: LicenseEntitlementRow | undefined,
+    definition: EntitlementDefinitionRow | undefined,
     usage: EntitlementUsage | undefined,
     limit: EntitlementValue,
     overagePercent: number | null | undefined,
     unlimited: boolean,
   ): ResolvedEntitlement => {
+    const combination = rowCombination(definition, usage);
     // A successful read with no row for this slug means nothing has been
     // consumed, which is zero. A failed read means unknown — and the two must
     // not collapse into the same number.
@@ -332,9 +448,10 @@ export function normalizeResolvedEntitlements(
         : limit;
     // What the API actually accepts up to, which a soft limit puts above the
     // entitled value. Null whenever nothing caps it, so the callers keep
-    // answering "no cap" the way they always have.
+    // answering "no cap" the way they always have. Nothing caps a combined
+    // entitlement: the API refuses reports to its sources, never to it.
     const maxAllowed =
-      unlimited || limit.type !== "number"
+      unlimited || limit.type !== "number" || combination.combined
         ? null
         : getMaximumAllowedUsage(limit.value, overagePercent);
 
@@ -378,6 +495,7 @@ export function normalizeResolvedEntitlements(
       ...(usage?.resources
         ? { resources: { count: usage.resources.count, atLimit: usage.resources.atLimit } }
         : {}),
+      ...combination,
       limitCapExceededOveragePercent: overagePercent ?? null,
       maximumAllowedUsage: maxAllowed,
       // Counted against what the API accepts, not against the included
@@ -454,7 +572,16 @@ export function normalizeResolvedEntitlements(
     );
   }
 
-  return resolved.sort(byDisplayOrder);
+  // A combined entitlement stands where its sources do, which are only all known now.
+  const settled = resolved.map((entitlement) => {
+    if (!entitlement.combined) return entitlement;
+    const combined = entitlement.sources
+      ? { ...entitlement, sources: withSourceFigures(entitlement.sources, resolved) }
+      : entitlement;
+    return { ...combined, status: combinedStatus(combined, resolved) };
+  });
+
+  return settled.sort(byDisplayOrder);
 }
 
 /**
