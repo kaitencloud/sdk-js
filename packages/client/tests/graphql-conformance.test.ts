@@ -49,10 +49,10 @@ describe("the shipped GraphQL operations", () => {
   // is UNKNOWN", which no other test would notice.
   // The other failure with no symptom. Kaiten refuses, whole, a GraphQL document
   // whose complexity is above 400,000 (`complexityLimit` in its GraphQL
-  // handler), and a license costs a lot as a row: its entitlements, prices and
-  // instances fan out under it. At a page of 200 licenses the snapshot costs
-  // about 1.75 million and is refused on every Kaiten release; at 25, about
-  // 240,000. Kaiten's own tests price these two documents at a page of 25.
+  // handler), and a license costs a lot as a row: its entitlements and their
+  // entitlement groups multiply under it. At a page of 200 licenses the snapshot
+  // costs 1,758,813 and is refused on every Kaiten release; at 25, 251,363.
+  // Kaiten's own tests price these two documents at a page of 25.
   test.each(OPERATIONS)(
     "%s asks for a page of licenses the complexity limit admits",
     (_, document) => {

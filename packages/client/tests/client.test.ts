@@ -801,8 +801,8 @@ describe("cursor pagination", () => {
 
   // The GraphQL aggregate reads `licenses` from the same cursor-paginated field
   // the REST path walks, and until now it read page one and stopped: `hasMore`
-  // was selected only to report the truncation as a degradation. A host past 200
-  // licenses got a pricing table missing plans and a `licensesBySlug` that could
+  // was selected only to report the truncation as a degradation. A host past one
+  // page of licenses got a pricing table missing plans and a `licensesBySlug` that could
   // not resolve the license an instance points at — which reads as "no
   // entitlements", not as a short read.
   test("follows the licenses cursor on the GraphQL catalog path", async () => {
@@ -916,6 +916,54 @@ describe("cursor pagination", () => {
 
     expect(catalog.plans.map((plan) => plan.slug)).toEqual(["pro", "team"]);
     expect(degraded.map((info) => info.operation)).toContain("getCatalog");
+  });
+
+  // The GraphQL documents read 25 licenses a page, so their walk follows as many
+  // pages as it takes to read what 100 pages of the REST walk read (20,000
+  // licenses): 800. A catalog that ends on that last page is whole, and one that
+  // goes past it is refused and read over REST, as any cut-short catalog is.
+  test.each([
+    { pages: 800, whole: true },
+    { pages: 801, whole: false },
+  ])("reads a GraphQL catalog of $pages pages whole: $whole", async ({ pages, whole }) => {
+    const degraded: Array<{ operation: string }> = [];
+    let graphqlPages = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(String(input));
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/licenses")) return json({ items: [licenseRow], hasMore: false });
+      if (!path.endsWith("/graphql")) return json([]);
+
+      const body = (await request.json()) as { variables?: { cursor?: string } };
+      const page = body.variables?.cursor ? Number(body.variables.cursor) : 1;
+      graphqlPages += 1;
+      const more = page < pages;
+      return graphqlJson({
+        data: {
+          licenses: {
+            items: [{ ...licenseRow, id: `lic-${page}`, slug: `plan-${page}` }],
+            hasMore: more,
+            ...(more ? { nextCursor: String(page + 1) } : {}),
+          },
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const catalog = await new KaitenClient({
+      authScheme: "none",
+      apiUrl: "https://api.test",
+      onDegraded: (info) => degraded.push(info),
+    }).getCatalog();
+
+    expect(graphqlPages).toBe(800);
+    if (whole) {
+      expect(catalog.plans).toHaveLength(800);
+      expect(degraded).toEqual([]);
+    } else {
+      expect(catalog.plans.map((plan) => plan.slug)).toEqual(["pro"]);
+      expect(degraded.map((info) => info.operation)).toEqual(["getCatalog"]);
+    }
   });
 
   test("throws instead of returning a truncated list when the page stop is reached", async () => {
