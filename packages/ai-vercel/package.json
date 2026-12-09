@@ -44,7 +44,7 @@
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
-    "@kaitencloud/client": "workspace:^",
+    "@kaitencloud/client": "workspace:^2.0.0",
     "ai": "^7.0.0"
   },
   "peerDependenciesMeta": {

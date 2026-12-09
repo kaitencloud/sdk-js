@@ -44,7 +44,7 @@
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
-    "@kaitencloud/client": "workspace:^",
+    "@kaitencloud/client": "workspace:^2.0.0",
     "@openai/codex-sdk": ">=0.163.0 <0.170.0"
   },
   "peerDependenciesMeta": {
