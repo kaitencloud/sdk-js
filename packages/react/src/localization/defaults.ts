@@ -106,6 +106,13 @@ export const defaultLocalization: KaitenLocalization = {
     currentWindow: (start, end) =>
       `This period: ${formatKaitenUsageWindowBound(start)} → ${formatKaitenUsageWindowBound(end)}`,
     lifetime: "All time",
+    perResource: (count, atLimit) =>
+      (count === 0
+        ? "Counted per resource"
+        : pluralize(count, {
+            one: "Counted per resource: 1 resource",
+            other: "Counted per resource: the fullest of {n}",
+          })) + (atLimit > 0 ? `, ${atLimit} at the limit` : ""),
   },
   addOns: {
     title: "Add-ons",

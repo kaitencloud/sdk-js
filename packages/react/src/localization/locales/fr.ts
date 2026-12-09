@@ -114,6 +114,17 @@ export const fr: KaitenLocalization = {
     currentWindow: (start, end) =>
       `Sur cette période : ${formatKaitenUsageWindowBound(start, { locale: "fr-FR" })} → ${formatKaitenUsageWindowBound(end, { locale: "fr-FR" })}`,
     lifetime: "Depuis toujours",
+    perResource: (count, atLimit) =>
+      (count === 0
+        ? "Compté par ressource"
+        : pluralize(
+            count,
+            {
+              one: "Compté par ressource : 1 ressource",
+              other: "Compté par ressource : la plus remplie sur {n}",
+            },
+            "fr-FR",
+          )) + (atLimit > 0 ? `, ${atLimit} à la limite` : ""),
   },
   addOns: {
     title: "Options",

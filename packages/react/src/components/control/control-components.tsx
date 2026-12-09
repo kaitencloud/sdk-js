@@ -106,6 +106,12 @@ interface ShowEntitlementProps extends ShowCommonProps {
   entitlement: string;
   /** Minimum remaining units required for NUMBER entitlements. */
   min?: number;
+  /**
+   * Decide on one resource of an entitlement that counts per resource: see
+   * `EntitlementCheckOptions.resourceKey`. Without it, the condition reads the
+   * entitlement's highest counter.
+   */
+  resourceKey?: string;
 }
 
 // A discriminated union so an invalid prop combo (e.g. `when="entitled"`
@@ -127,6 +133,7 @@ export function Show({
   when,
   entitlement,
   min,
+  resourceKey,
   fallback = null,
   loading = null,
   onError = "block",
@@ -134,7 +141,7 @@ export function Show({
 }: ShowProps) {
   useAssertWrappedByKaitenProvider("Show");
 
-  const entitlementCheck = useEntitlementCheck(entitlement ?? "", { min });
+  const entitlementCheck = useEntitlementCheck(entitlement ?? "", { min, resourceKey });
   // The entitlements come from the read a customer's scope lives on: its
   // `failed` says whether there is anything to decide them on.
   const { failed } = useKaitenDataContext();

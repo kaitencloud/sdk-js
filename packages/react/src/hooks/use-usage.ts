@@ -1,16 +1,13 @@
 // Copyright 2026 KAITEN INC
 // SPDX-License-Identifier: Apache-2.0
 
-import * as React from "react";
-
 import type { EntitlementUsage } from "../types.ts";
 import { isUnlimited } from "../lib/unlimited.ts";
 import { useLocalization } from "../localization/context.tsx";
-import { useKaitenContext } from "../providers/kaiten-provider.tsx";
 import { useTrackHook } from "../telemetry/context.tsx";
 import { useLicensingSnapshot } from "./use-licensing-snapshot.ts";
-import { kaitenKeys } from "./query-keys.ts";
-import { useKaitenQuery, type UseKaitenQueryResult } from "./use-kaiten-query.ts";
+import type { UseKaitenQueryResult } from "./use-kaiten-query.ts";
+import { useResourceUsage } from "./use-resource-usage.ts";
 
 function toUsage(
   entitlement: import("../types.ts").ResolvedEntitlement,
@@ -71,38 +68,15 @@ export function useUsage(
 ): UseKaitenQueryResult<EntitlementUsage[] | EntitlementUsage | null> {
   useTrackHook("useUsage");
 
-  const { client, mode, scopeKey } = useKaitenContext();
   const snapshot = useLicensingSnapshot();
   const resourceKey = options?.resourceKey;
-  const instanceSlug = snapshot.data?.instance?.slug;
-  const readResource = client.getInstanceEntitlementResourceUsage;
-  // Why a resource read cannot be sent, when it cannot: said through `error`.
-  const unavailable =
-    resourceKey === undefined
-      ? null
-      : mode !== "authenticated"
-        ? `useUsage(slug, { resourceKey }) is only available in authenticated mode, not under mode="${mode}".`
-        : !readResource
-          ? "useUsage(slug, { resourceKey }) needs a client with getInstanceEntitlementResourceUsage."
-          : null;
-  const resource = useKaitenQuery<EntitlementUsage>({
-    queryKey: kaitenKeys.usage.resource(scopeKey, entitlementSlug ?? "", resourceKey ?? ""),
-    queryFn: () => readResource!.call(client, instanceSlug!, entitlementSlug!, resourceKey!),
-    enabled: resourceKey !== undefined && !!entitlementSlug && !!instanceSlug && !unavailable,
-  });
-
-  // One error per reason, not one per render.
-  const unavailableError = React.useMemo(
-    () => (unavailable ? new Error(unavailable) : null),
-    [unavailable],
-  );
+  const resource = useResourceUsage("useUsage", entitlementSlug, resourceKey);
 
   if (resourceKey !== undefined) {
     return {
-      data: resource.data ?? (unavailable ? null : undefined),
-      // Waiting on the snapshot for the instance, then on the read itself.
-      isLoading: !unavailable && (resource.isLoading || (snapshot.isLoading && !instanceSlug)),
-      error: unavailableError ?? resource.error ?? snapshot.error,
+      data: resource.data ?? (resource.unavailable ? null : undefined),
+      isLoading: resource.isLoading,
+      error: resource.error,
       refetch: resource.refetch,
     };
   }

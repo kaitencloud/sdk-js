@@ -24,6 +24,7 @@ import { ProvenanceNote } from "../customer-portal/sections/provenance-note.tsx"
 import { useSubscriptionWords } from "../shared/billing-words.ts";
 import { KaitenBranding } from "../shared/kaiten-branding.tsx";
 import { ProgressBar } from "../shared/progress-bar.tsx";
+import { resourceNote } from "../shared/resource-note.ts";
 import { SectionError } from "../shared/section-error.tsx";
 import { useSubscriptionState } from "../shared/subscription-state.ts";
 import { isUnlimited } from "../shared/unlimited.tsx";
@@ -209,7 +210,10 @@ export function LicenseUsage({ appearance, unstyled = false }: LicenseUsageProps
                   className="ktn-own"
                 >
                   {entitlement.name}: {figuresOf(quota, localization)}
-                  {window ? ` (${window})` : ""}{" "}
+                  {window ? ` (${window})` : ""}
+                  {resourceNote(entitlement, localization)
+                    ? ` (${resourceNote(entitlement, localization)})`
+                    : ""}{" "}
                   <ProvenanceNote
                     unstyled
                     name={entitlement.name}
@@ -288,6 +292,8 @@ export function LicenseUsage({ appearance, unstyled = false }: LicenseUsageProps
                     unlimited && !isPeriodicEntitlement(entitlement)
                       ? null
                       : usageWindowLabel(entitlement, localization);
+                  // Counted per resource: the figure is the fullest resource's, not a total.
+                  const perResource = resourceNote(entitlement, localization);
 
                   return (
                     <li
@@ -315,6 +321,14 @@ export function LicenseUsage({ appearance, unstyled = false }: LicenseUsageProps
                           {windowLabel ? (
                             <p className="text-xs text-ktn-muted-foreground">{windowLabel}</p>
                           ) : null}
+                          {perResource ? (
+                            <p
+                              data-slot="license-usage-resources"
+                              className="ktn-own text-xs text-ktn-muted-foreground"
+                            >
+                              {perResource}
+                            </p>
+                          ) : null}
                           {/* Where the limit comes from, when add-ons or a voucher moved it. */}
                           <ProvenanceNote
                             name={entitlement.name}
@@ -333,7 +347,7 @@ export function LicenseUsage({ appearance, unstyled = false }: LicenseUsageProps
                           value={reading.used}
                           max={limit}
                           overagePercent={reading.overagePercent}
-                          aria-label={`${entitlement.name}: ${reading.used.toLocaleString()} / ${limit.toLocaleString()}`}
+                          aria-label={`${entitlement.name}: ${reading.used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                           className={cn(merged.elements?.usageBar)}
                           fillClassName={cn(merged.elements?.usageBarFill)}
                         />

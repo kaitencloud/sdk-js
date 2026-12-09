@@ -121,7 +121,9 @@ integration points:
   `over_limit` from the highest usage the API accepts, and `percentageUsed` is a share
   of the entitled value. The styled components of `@kaitencloud/react-ui` do not read
   `status` to colour a quota: they classify usage as the Kaiten console does (see its
-  README).
+  README). On an entitlement that counts per resource, the gates read the
+  entitlement's highest counter, as Kaiten does, unless they are given a
+  `resourceKey`: that default stays.
 - **Formatting and presentation utilities** — `formatKaitenMoney`,
   `formatKaitenDate`, `formatKaitenUsageWindowBound`, `pluralize`,
   `isCustomerFacing`, `unitLabel`, `saleUnitLabel`, `toSaleUnits`, `isUnlimited`,
