@@ -66,6 +66,7 @@ export type Webhooks =
   | OnInstanceBillingTrialWillEndWebhookRequest
   | OnInstanceEntitlementCapExceededWebhookRequest
   | OnInstanceEntitlementMaximumExceededWebhookRequest
+  | OnInstanceEntitlementResourceDeletedWebhookRequest
   | OnInstanceEntitlementUsagePeriodRolledOverWebhookRequest
   | OnInstanceEntitlementUsageReachedWebhookRequest
   | OnInstanceEntitlementUsageReportAcceptedWebhookRequest
@@ -1479,6 +1480,25 @@ export type ClosedInvoice = {
     | "VOID";
 };
 
+export type CombinedSourceUsage = {
+  /**
+   * Slug of the source entitlement
+   */
+  entitlementSlug: string;
+  /**
+   * The source's own effective limit, before its weight; -1 means unlimited
+   */
+  limit: number;
+  /**
+   * The source's own usage in the current window, before its weight
+   */
+  usage: number;
+  /**
+   * The rate one unit of the source is worth in the combined entitlement
+   */
+  weight: string;
+};
+
 export type Command = {
   entitlementSlug: string;
 };
@@ -2793,7 +2813,7 @@ export type DueToday = {
 
 export type Entitlement = {
   /**
-   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM.
+   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM; a COMBINED_USAGE entitlement is always SUM.
    */
   aggregationMethod?: "COUNT" | "SUM" | "AVERAGE" | "MIN" | "MAX" | "LATEST";
   /**
@@ -2821,15 +2841,19 @@ export type Entitlement = {
    */
   readonly id: string;
   /**
+   * What the limit applies to (NUMBER only; absent for BOOLEAN and CONFIG). INSTANCE (the default): one counter per instance, measured against the limit. RESOURCE: one counter per resource of the instance, each measured against the same limit -- usage is then reported, read and deleted per resource under /instances/{instanceSlug}/entitlements/{entitlementSlug}/resources, and the entitlement's own usage reads as its highest counter. A NUMBER_AI_CREDIT pool and a COMBINED_USAGE entitlement are always INSTANCE, a RESOURCE entitlement cannot be a source of a combined one, and a metered or overage price cannot meter a RESOURCE entitlement. Immutable once created -- a full-replace PUT may omit it or echo back the stored value.
+   */
+  limitScope?: "INSTANCE" | "RESOURCE";
+  /**
    * Name of the entitlement
    */
   name: string;
   /**
-   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set.
+   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetAnchor?: "CALENDAR" | "LICENSE_START" | "BILLING_PERIOD";
   /**
-   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value.
+   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetPeriod?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR";
   /**
@@ -2849,6 +2873,10 @@ export type Entitlement = {
    */
   slug?: string;
   /**
+   * The entitlements a COMBINED_USAGE entitlement sums, each with its weight: at least two, each named once; refused on a CALCULATED_USAGE entitlement. A source is a NUMBER or NUMBER_AI_CREDIT entitlement of the organization that is not itself combined and does not count per resource (limitScope INSTANCE: a combined entitlement sums counters that apply to the whole instance), aggregated by SUM or COUNT, on the same resetPeriod and resetAnchor as the other sources, lifetime included; the combined entitlement takes that window, so leave out its resetPeriod and resetAnchor, or send the window the sources share: any other value is refused with a 422, the stored window included when the sources move to another. A PUT replaces the sources as a whole. Changing the sources or a weight re-values the present for every instance, the current window included.
+   */
+  sources?: Array<EntitlementSource> | null;
+  /**
    * Type of the entitlement
    */
   type?: "BOOLEAN" | "NUMBER" | "CONFIG" | "NUMBER_AI_CREDIT";
@@ -2865,7 +2893,11 @@ export type Entitlement = {
    */
   readonly updatedAt: string;
   /**
-   * Whether this entitlement is displayed in customer-facing components (e.g. plan and pricing pages). Defaults to false.
+   * Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from; absent for BOOLEAN and CONFIG. CALCULATED_USAGE (the default): your code reports it, and Kaiten folds each report with aggregationMethod. COMBINED_USAGE (NUMBER only): the weighted sum of the usage of other entitlements, its sources, computed when it is read, for display only: a usage report on it is refused and nothing is enforced on the sum. Immutable once created.
+   */
+  usageSource?: "CALCULATED_USAGE" | "COMBINED_USAGE";
+  /**
+   * Whether this entitlement is displayed in customer-facing components: the public catalogue (plan and pricing pages) and the customer portal, which lists only the user-facing entitlements of an instance. Defaults to false.
    */
   userFacing?: boolean;
   /**
@@ -2876,7 +2908,7 @@ export type Entitlement = {
 
 export type EntitlementDelivered = {
   /**
-   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM.
+   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM; a COMBINED_USAGE entitlement is always SUM.
    */
   aggregationMethod?: "COUNT" | "SUM" | "AVERAGE" | "MIN" | "MAX" | "LATEST";
   /**
@@ -2912,15 +2944,19 @@ export type EntitlementDelivered = {
    */
   readonly id: string;
   /**
+   * What the limit applies to (NUMBER only; absent for BOOLEAN and CONFIG). INSTANCE (the default): one counter per instance, measured against the limit. RESOURCE: one counter per resource of the instance, each measured against the same limit -- usage is then reported, read and deleted per resource under /instances/{instanceSlug}/entitlements/{entitlementSlug}/resources, and the entitlement's own usage reads as its highest counter. A NUMBER_AI_CREDIT pool and a COMBINED_USAGE entitlement are always INSTANCE, a RESOURCE entitlement cannot be a source of a combined one, and a metered or overage price cannot meter a RESOURCE entitlement. Immutable once created -- a full-replace PUT may omit it or echo back the stored value.
+   */
+  limitScope?: "INSTANCE" | "RESOURCE";
+  /**
    * Name of the entitlement
    */
   name: string;
   /**
-   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set.
+   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetAnchor?: "CALENDAR" | "LICENSE_START" | "BILLING_PERIOD";
   /**
-   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value.
+   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetPeriod?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR";
   /**
@@ -2940,6 +2976,10 @@ export type EntitlementDelivered = {
    */
   slug?: string;
   /**
+   * The entitlements a COMBINED_USAGE entitlement sums, each with its weight: at least two, each named once; refused on a CALCULATED_USAGE entitlement. A source is a NUMBER or NUMBER_AI_CREDIT entitlement of the organization that is not itself combined and does not count per resource (limitScope INSTANCE: a combined entitlement sums counters that apply to the whole instance), aggregated by SUM or COUNT, on the same resetPeriod and resetAnchor as the other sources, lifetime included; the combined entitlement takes that window, so leave out its resetPeriod and resetAnchor, or send the window the sources share: any other value is refused with a 422, the stored window included when the sources move to another. A PUT replaces the sources as a whole. Changing the sources or a weight re-values the present for every instance, the current window included.
+   */
+  sources?: Array<EntitlementSource> | null;
+  /**
    * Type of the entitlement
    */
   type?: "BOOLEAN" | "NUMBER" | "CONFIG" | "NUMBER_AI_CREDIT";
@@ -2956,7 +2996,11 @@ export type EntitlementDelivered = {
    */
   readonly updatedAt: string;
   /**
-   * Whether this entitlement is displayed in customer-facing components (e.g. plan and pricing pages). Defaults to false.
+   * Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from; absent for BOOLEAN and CONFIG. CALCULATED_USAGE (the default): your code reports it, and Kaiten folds each report with aggregationMethod. COMBINED_USAGE (NUMBER only): the weighted sum of the usage of other entitlements, its sources, computed when it is read, for display only: a usage report on it is refused and nothing is enforced on the sum. Immutable once created.
+   */
+  usageSource?: "CALCULATED_USAGE" | "COMBINED_USAGE";
+  /**
+   * Whether this entitlement is displayed in customer-facing components: the public catalogue (plan and pricing pages) and the customer portal, which lists only the user-facing entitlements of an instance. Defaults to false.
    */
   userFacing?: boolean;
   /**
@@ -3103,6 +3147,10 @@ export type EntitlementGroupUsage = {
         type: "object";
       } & ConfigEntitlementValue);
   /**
+   * Only on a RESOURCE entitlement: usageValue is its highest counter and licenseValue the limit of each resource; this says how many resources hold a counter and how many have reached the limit, as the entitlement's own usage does. As in the entitlement's own usage, the row carries the counter of its highest resource, its event count included. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * Current usage value, discriminated by the 'type' field. Null when nothing has been reported yet.
    */
   usageValue?:
@@ -3115,6 +3163,36 @@ export type EntitlementGroupUsage = {
     | ({
         type: "object";
       } & ConfigEntitlementValue);
+};
+
+export type EntitlementResource = {
+  /**
+   * End of the current usage window (exclusive). Absent for a lifetime entitlement (no configured reset period).
+   */
+  currentPeriodEnd?: string;
+  /**
+   * Start of the current usage window (inclusive). Absent for a lifetime entitlement (no configured reset period).
+   */
+  currentPeriodStart?: string;
+  /**
+   * The vendor's own identifier for the object: 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively.
+   */
+  resourceKey: string;
+  /**
+   * The resource's counter in the current usage window: zero when its last report was in a window that has since closed.
+   */
+  value: NumberEntitlementValue;
+};
+
+export type EntitlementSource = {
+  /**
+   * Slug of the source entitlement
+   */
+  entitlementSlug: string;
+  /**
+   * Conversion rate: one unit of the source is worth this many units of the combined entitlement. An exact decimal string, strictly positive, up to 8 integer digits and 10 decimals; 1 when omitted from a request, always present in a response. Weights do not have to add up to 1.
+   */
+  weight?: string;
 };
 
 export type EntitlementUsage = {
@@ -3172,9 +3250,21 @@ export type EntitlementUsage = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does
    */
   source: "license" | "addon" | "exception";
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * Resolved entitlement value, discriminated by the 'type' field
    */
@@ -3253,9 +3343,21 @@ export type EntitlementUsageDelivered = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does
    */
   source: "license" | "addon" | "exception";
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * Resolved entitlement value, discriminated by the 'type' field
    */
@@ -4220,11 +4322,54 @@ export type InstanceEntitlementCapExceededDelivered = {
    */
   overage: number;
   /**
+   * The resource the report was sent for. Absent for an entitlement that counts per instance.
+   */
+  resourceKey?: string;
+  /**
    * The entitlement cap
    */
   threshold: number;
   /**
    * Current usage value, including overage
+   */
+  value: number;
+  /**
+   * customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise
+   */
+  via?: "customer_session" | "checkout_session";
+};
+
+export type InstanceEntitlementResourceDeletedDelivered = {
+  /**
+   * With via checkout_session: the session
+   */
+  checkoutSessionId?: string;
+  /**
+   * With via customer_session: the session
+   */
+  customerSessionId?: string;
+  /**
+   * Unique identifier for the entitlement
+   */
+  entitlement_id: string;
+  /**
+   * URL-friendly identifier of the entitlement
+   */
+  entitlement_slug: string;
+  /**
+   * Number of reports folded into that counter
+   */
+  event_count: number;
+  /**
+   * Unique identifier for the instance the resource was counted on
+   */
+  instance_id: string;
+  /**
+   * The resource whose counter was forgotten
+   */
+  resourceKey: string;
+  /**
+   * The counter as it was stored when the resource was deleted: for a periodic entitlement, the value of the usage window the resource last reported in
    */
   value: number;
   /**
@@ -4251,6 +4396,10 @@ export type InstanceEntitlementUsagePeriodRolledOverDelivered = {
   is_synthetic: boolean;
   new_period_start: string;
   reason: "PERIOD_ENDED" | "ANCHOR_CHANGED";
+  /**
+   * The resource whose usage window this closed. Absent for an entitlement that counts per instance.
+   */
+  resourceKey?: string;
   value: number;
   /**
    * customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise
@@ -4279,6 +4428,10 @@ export type InstanceEntitlementUsageReportAcceptedDelivered = {
    * Number of reports folded into the current usage window, including this one
    */
   event_count: number;
+  /**
+   * The resource the report was sent for. Absent for an entitlement that counts per instance.
+   */
+  resourceKey?: string;
   /**
    * Whether the report was persisted
    */
@@ -4310,6 +4463,10 @@ export type InstanceEntitlementUsageWarningThresholdReachedDelivered = {
    * URL-friendly identifier of the entitlement
    */
   entitlement_slug: string;
+  /**
+   * The resource the report was sent for. Absent for an entitlement that counts per instance.
+   */
+  resourceKey?: string;
   /**
    * The entitlement cap
    */
@@ -4353,6 +4510,10 @@ export type InstanceEntitlementValueGetDelivered = {
    * Unique identifier for the owning organization
    */
   organization_id: string;
+  /**
+   * The resource whose usage was read. Absent when the entitlement's own usage was read.
+   */
+  resourceKey?: string;
   /**
    * When the value was read
    */
@@ -5540,6 +5701,59 @@ export type LicenseEntitlementDelivered = {
    * customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise
    */
   via?: "customer_session" | "checkout_session";
+};
+
+export type LicenseEntitlementNote = {
+  /**
+   * When a note was first written on this cell
+   */
+  createdAt: string;
+  /**
+   * Who first wrote a note on this cell
+   */
+  createdBy: User;
+  /**
+   * Slug of the entitlement the note is about
+   */
+  entitlementSlug: string;
+  /**
+   * The note's text, at most 500 characters; empty when the cell is only marked to decide
+   */
+  note: string;
+  /**
+   * Whether the cell is still to decide: whether the version grants the entitlement, and with which value, is open. Only on a DRAFT version, and never on a cell the version grants.
+   */
+  toDecide: boolean;
+  /**
+   * When the note or its mark last changed
+   */
+  updatedAt: string;
+  /**
+   * Who last changed the note or its mark, a new grant clearing the mark included
+   */
+  updatedBy: User;
+};
+
+export type LicenseEntitlementNoteChanges = {
+  /**
+   * The notes to replace, one entry per entitlement, at most 500; an entitlement not listed keeps its note. A client with more splits them into several writes.
+   */
+  entries: Array<LicenseEntitlementNoteEntry>;
+};
+
+export type LicenseEntitlementNoteEntry = {
+  /**
+   * Slug of the entitlement whose note this replaces
+   */
+  entitlementSlug: string;
+  /**
+   * The note's text, at most 500 characters as sent; empty for none. Stored without its leading and trailing white space, so white space only is none too. A NUL character is refused.
+   */
+  note: string;
+  /**
+   * Mark the cell to decide. Refused on a version that is not a DRAFT (UpdateLicenseEntitlementNotes.ToDecideOnDraftOnly), on a cell the version grants (UpdateLicenseEntitlementNotes.EntitlementGranted) and on a combined entitlement, which is never granted (UpdateLicenseEntitlementNotes.EntitlementIsCombined).
+   */
+  toDecide: boolean;
 };
 
 export type LicenseFamilyUpdate = {
@@ -6743,6 +6957,18 @@ export type PageEntitlementGroup = {
   nextCursor?: string;
 };
 
+export type PageEntitlementResource = {
+  /**
+   * Whether more rows exist beyond this page.
+   */
+  hasMore: boolean;
+  items: Array<EntitlementResource>;
+  /**
+   * Opaque cursor for the next page. Absent when hasMore is false.
+   */
+  nextCursor?: string;
+};
+
 export type PageFeatureFlag = {
   /**
    * Whether more rows exist beyond this page.
@@ -7397,6 +7623,10 @@ export type PortalEntitlement = {
    * What the licence, the add-ons and the boosts each contribute
    */
   provenance: Provenance | null;
+  /**
+   * Only on an entitlement that counts per resource: currentValue is its highest counter, and this says how many resources hold a counter and how many have reached the limit. Null for every other entitlement.
+   */
+  resources: UsageResources | null;
   slug: string;
   /**
    * license: the licence grants it; addon: an add-on does; exception: only the vendor's exception for this instance does
@@ -7938,7 +8168,10 @@ export type PublicCatalogCapabilities = {
 };
 
 export type PublicMeter = {
-  entitlementSlug: string;
+  /**
+   * The metered entitlement. Absent when it is not user facing: the sale unit and the price's label still say what is sold
+   */
+  entitlementSlug?: string;
   /**
    * Measured units in one sale unit
    */
@@ -8931,9 +9164,21 @@ export type ReportedEntitlementUsage = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does. Null on numeric journal replay; AI phase replay preserves its original snapshot.
    */
   source: "license" | "addon" | "exception" | null;
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * The Idempotency-Key this report was accepted under, echoed on the first answer and on every replay; null when the request carried none (always null for AI usage, whose phase key is ai.transactionId). A client can tell from it that the server honours the key.
    */
@@ -9306,7 +9551,7 @@ export type SessionPortal = {
   capabilities: PortalCapabilities;
   customer: PortalCustomer;
   /**
-   * The instance's effective entitlements: its licence's, raised or added by add-ons and boosts
+   * The instance's effective entitlements that are user-facing: its licence's, raised or added by add-ons and boosts, and the combined ones its sources make up as a total, without the sources. An entitlement that is not user-facing is not listed.
    */
   entitlements: Array<PortalEntitlement>;
   /**
@@ -10177,6 +10422,10 @@ export type UsageReport = {
    */
   reportedValue: string;
   /**
+   * The resource the report counted for, when the entitlement counts per resource (limitScope RESOURCE). Absent otherwise. A resource's reports keep the pair's reportSeq, so the reports of one resource are not contiguous in it.
+   */
+  resourceKey?: string;
+  /**
    * The report's idempotency key; null when it was sent without one
    */
   transactionId: string | null;
@@ -10207,6 +10456,17 @@ export type UsageReportPage = {
    * Pass as afterSeq to read the next page. Absent on the last page.
    */
   nextAfterSeq?: number;
+};
+
+export type UsageResources = {
+  /**
+   * How many of them have reached the limit in their current usage window: a counter at or above the limit. 0 when the limit is unlimited (-1).
+   */
+  atLimit: number;
+  /**
+   * How many resources hold a counter for this entitlement on this instance, whatever their usage window. This is what the ceiling of resources (KAITEN_USAGE_MAX_RESOURCES) counts.
+   */
+  count: number;
 };
 
 export type User = {
@@ -11520,7 +11780,7 @@ export type DeploymentZoneDeliveredWritable = {
 
 export type EntitlementWritable = {
   /**
-   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM.
+   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM; a COMBINED_USAGE entitlement is always SUM.
    */
   aggregationMethod?: "COUNT" | "SUM" | "AVERAGE" | "MIN" | "MAX" | "LATEST";
   /**
@@ -11540,15 +11800,19 @@ export type EntitlementWritable = {
    */
   icon?: string;
   /**
+   * What the limit applies to (NUMBER only; absent for BOOLEAN and CONFIG). INSTANCE (the default): one counter per instance, measured against the limit. RESOURCE: one counter per resource of the instance, each measured against the same limit -- usage is then reported, read and deleted per resource under /instances/{instanceSlug}/entitlements/{entitlementSlug}/resources, and the entitlement's own usage reads as its highest counter. A NUMBER_AI_CREDIT pool and a COMBINED_USAGE entitlement are always INSTANCE, a RESOURCE entitlement cannot be a source of a combined one, and a metered or overage price cannot meter a RESOURCE entitlement. Immutable once created -- a full-replace PUT may omit it or echo back the stored value.
+   */
+  limitScope?: "INSTANCE" | "RESOURCE";
+  /**
    * Name of the entitlement
    */
   name: string;
   /**
-   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set.
+   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetAnchor?: "CALENDAR" | "LICENSE_START" | "BILLING_PERIOD";
   /**
-   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value.
+   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetPeriod?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR";
   /**
@@ -11568,6 +11832,10 @@ export type EntitlementWritable = {
    */
   slug?: string;
   /**
+   * The entitlements a COMBINED_USAGE entitlement sums, each with its weight: at least two, each named once; refused on a CALCULATED_USAGE entitlement. A source is a NUMBER or NUMBER_AI_CREDIT entitlement of the organization that is not itself combined and does not count per resource (limitScope INSTANCE: a combined entitlement sums counters that apply to the whole instance), aggregated by SUM or COUNT, on the same resetPeriod and resetAnchor as the other sources, lifetime included; the combined entitlement takes that window, so leave out its resetPeriod and resetAnchor, or send the window the sources share: any other value is refused with a 422, the stored window included when the sources move to another. A PUT replaces the sources as a whole. Changing the sources or a weight re-values the present for every instance, the current window included.
+   */
+  sources?: Array<EntitlementSource> | null;
+  /**
    * Type of the entitlement
    */
   type?: "BOOLEAN" | "NUMBER" | "CONFIG" | "NUMBER_AI_CREDIT";
@@ -11580,7 +11848,11 @@ export type EntitlementWritable = {
    */
   unitSingular?: string;
   /**
-   * Whether this entitlement is displayed in customer-facing components (e.g. plan and pricing pages). Defaults to false.
+   * Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from; absent for BOOLEAN and CONFIG. CALCULATED_USAGE (the default): your code reports it, and Kaiten folds each report with aggregationMethod. COMBINED_USAGE (NUMBER only): the weighted sum of the usage of other entitlements, its sources, computed when it is read, for display only: a usage report on it is refused and nothing is enforced on the sum. Immutable once created.
+   */
+  usageSource?: "CALCULATED_USAGE" | "COMBINED_USAGE";
+  /**
+   * Whether this entitlement is displayed in customer-facing components: the public catalogue (plan and pricing pages) and the customer portal, which lists only the user-facing entitlements of an instance. Defaults to false.
    */
   userFacing?: boolean;
   /**
@@ -11591,7 +11863,7 @@ export type EntitlementWritable = {
 
 export type EntitlementDeliveredWritable = {
   /**
-   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM.
+   * Method used to fold each reported usage value into the stored total (NUMBER only). Defaults to SUM; a COMBINED_USAGE entitlement is always SUM.
    */
   aggregationMethod?: "COUNT" | "SUM" | "AVERAGE" | "MIN" | "MAX" | "LATEST";
   /**
@@ -11619,15 +11891,19 @@ export type EntitlementDeliveredWritable = {
    */
   icon?: string;
   /**
+   * What the limit applies to (NUMBER only; absent for BOOLEAN and CONFIG). INSTANCE (the default): one counter per instance, measured against the limit. RESOURCE: one counter per resource of the instance, each measured against the same limit -- usage is then reported, read and deleted per resource under /instances/{instanceSlug}/entitlements/{entitlementSlug}/resources, and the entitlement's own usage reads as its highest counter. A NUMBER_AI_CREDIT pool and a COMBINED_USAGE entitlement are always INSTANCE, a RESOURCE entitlement cannot be a source of a combined one, and a metered or overage price cannot meter a RESOURCE entitlement. Immutable once created -- a full-replace PUT may omit it or echo back the stored value.
+   */
+  limitScope?: "INSTANCE" | "RESOURCE";
+  /**
    * Name of the entitlement
    */
   name: string;
   /**
-   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set.
+   * Phase of the periodic usage window: CALENDAR (UTC calendar-aligned), LICENSE_START (phased off the instance's license start date) or BILLING_PERIOD (phased off the instance's live subscription's billing anchor, LICENSE_START without one; with resetPeriod MONTH or YEAR only). Required exactly when resetPeriod is set; defaults to CALENDAR when omitted. Immutable once set. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetAnchor?: "CALENDAR" | "LICENSE_START" | "BILLING_PERIOD";
   /**
-   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value.
+   * Cadence at which usage automatically resets for this NUMBER entitlement. NULL means a lifetime counter (default). Immutable once set -- a full-replace PUT must echo back the stored value. A COMBINED_USAGE entitlement takes it from its sources instead: see sources.
    */
   resetPeriod?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR";
   /**
@@ -11647,6 +11923,10 @@ export type EntitlementDeliveredWritable = {
    */
   slug?: string;
   /**
+   * The entitlements a COMBINED_USAGE entitlement sums, each with its weight: at least two, each named once; refused on a CALCULATED_USAGE entitlement. A source is a NUMBER or NUMBER_AI_CREDIT entitlement of the organization that is not itself combined and does not count per resource (limitScope INSTANCE: a combined entitlement sums counters that apply to the whole instance), aggregated by SUM or COUNT, on the same resetPeriod and resetAnchor as the other sources, lifetime included; the combined entitlement takes that window, so leave out its resetPeriod and resetAnchor, or send the window the sources share: any other value is refused with a 422, the stored window included when the sources move to another. A PUT replaces the sources as a whole. Changing the sources or a weight re-values the present for every instance, the current window included.
+   */
+  sources?: Array<EntitlementSource> | null;
+  /**
    * Type of the entitlement
    */
   type?: "BOOLEAN" | "NUMBER" | "CONFIG" | "NUMBER_AI_CREDIT";
@@ -11659,7 +11939,11 @@ export type EntitlementDeliveredWritable = {
    */
   unitSingular?: string;
   /**
-   * Whether this entitlement is displayed in customer-facing components (e.g. plan and pricing pages). Defaults to false.
+   * Where the usage of a NUMBER or NUMBER_AI_CREDIT entitlement comes from; absent for BOOLEAN and CONFIG. CALCULATED_USAGE (the default): your code reports it, and Kaiten folds each report with aggregationMethod. COMBINED_USAGE (NUMBER only): the weighted sum of the usage of other entitlements, its sources, computed when it is read, for display only: a usage report on it is refused and nothing is enforced on the sum. Immutable once created.
+   */
+  usageSource?: "CALCULATED_USAGE" | "COMBINED_USAGE";
+  /**
+   * Whether this entitlement is displayed in customer-facing components: the public catalogue (plan and pricing pages) and the customer portal, which lists only the user-facing entitlements of an instance. Defaults to false.
    */
   userFacing?: boolean;
   /**
@@ -11753,6 +12037,10 @@ export type EntitlementGroupUsageWritable = {
         type: "object";
       } & ConfigEntitlementValue);
   /**
+   * Only on a RESOURCE entitlement: usageValue is its highest counter and licenseValue the limit of each resource; this says how many resources hold a counter and how many have reached the limit, as the entitlement's own usage does. As in the entitlement's own usage, the row carries the counter of its highest resource, its event count included. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * Current usage value, discriminated by the 'type' field. Null when nothing has been reported yet.
    */
   usageValue?:
@@ -11765,6 +12053,25 @@ export type EntitlementGroupUsageWritable = {
     | ({
         type: "object";
       } & ConfigEntitlementValue);
+};
+
+export type EntitlementResourceWritable = {
+  /**
+   * End of the current usage window (exclusive). Absent for a lifetime entitlement (no configured reset period).
+   */
+  currentPeriodEnd?: string;
+  /**
+   * Start of the current usage window (inclusive). Absent for a lifetime entitlement (no configured reset period).
+   */
+  currentPeriodStart?: string;
+  /**
+   * The vendor's own identifier for the object: 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively.
+   */
+  resourceKey: string;
+  /**
+   * The resource's counter in the current usage window: zero when its last report was in a window that has since closed.
+   */
+  value: NumberEntitlementValueWritable;
 };
 
 export type EntitlementUsageWritable = {
@@ -11822,9 +12129,21 @@ export type EntitlementUsageWritable = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does
    */
   source: "license" | "addon" | "exception";
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * Resolved entitlement value, discriminated by the 'type' field
    */
@@ -11903,9 +12222,21 @@ export type EntitlementUsageDeliveredWritable = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does
    */
   source: "license" | "addon" | "exception";
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * Resolved entitlement value, discriminated by the 'type' field
    */
@@ -12256,6 +12587,10 @@ export type InstanceEntitlementValueGetDeliveredWritable = {
    * Unique identifier for the owning organization
    */
   organization_id: string;
+  /**
+   * The resource whose usage was read. Absent when the entitlement's own usage was read.
+   */
+  resourceKey?: string;
   /**
    * When the value was read
    */
@@ -13405,6 +13740,18 @@ export type PageEntitlementGroupWritable = {
   nextCursor?: string;
 };
 
+export type PageEntitlementResourceWritable = {
+  /**
+   * Whether more rows exist beyond this page.
+   */
+  hasMore: boolean;
+  items: Array<EntitlementResourceWritable>;
+  /**
+   * Opaque cursor for the next page. Absent when hasMore is false.
+   */
+  nextCursor?: string;
+};
+
 export type PageFeatureFlagWritable = {
   /**
    * Whether more rows exist beyond this page.
@@ -13609,6 +13956,10 @@ export type PortalEntitlementWritable = {
    * What the licence, the add-ons and the boosts each contribute
    */
   provenance: ProvenanceWritable | null;
+  /**
+   * Only on an entitlement that counts per resource: currentValue is its highest counter, and this says how many resources hold a counter and how many have reached the limit. Null for every other entitlement.
+   */
+  resources: UsageResources | null;
   slug: string;
   /**
    * license: the licence grants it; addon: an add-on does; exception: only the vendor's exception for this instance does
@@ -13997,9 +14348,21 @@ export type ReportedEntitlementUsageWritable = {
    */
   reserved?: string;
   /**
+   * The resource this usage counts: set on a resource's own usage and on the events of its reports, absent on the usage of an entitlement.
+   */
+  resourceKey?: string;
+  /**
+   * Only on a RESOURCE entitlement: value is its highest counter and limit the limit of each resource; this says how many resources hold a counter and how many have reached the limit. The entitlement's own row carries the counter of its highest resource, its event count included: value.event_count is that resource's, not a total over the resources. The detail per resource is listEntitlementResources.
+   */
+  resources?: UsageResources;
+  /**
    * license: the licence grants it (add-ons, boosts and an exception may change it); addon: an add-on attached does; exception: only the instance's exception does. Null on numeric journal replay; AI phase replay preserves its original snapshot.
    */
   source: "license" | "addon" | "exception" | null;
+  /**
+   * Present on a COMBINED_USAGE entitlement only: the sources the instance is granted, each with its own usage and limit before its weight. value is the sum of weight × usage over them, limit the sum of weight × limit (-1 as soon as one is unlimited), and event_count the sum of theirs.
+   */
+  sources?: Array<CombinedSourceUsage>;
   /**
    * The Idempotency-Key this report was accepted under, echoed on the first answer and on every replay; null when the request carried none (always null for AI usage, whose phase key is ai.transactionId). A client can tell from it that the server honours the key.
    */
@@ -14052,7 +14415,7 @@ export type SessionPortalWritable = {
   capabilities: PortalCapabilities;
   customer: PortalCustomer;
   /**
-   * The instance's effective entitlements: its licence's, raised or added by add-ons and boosts
+   * The instance's effective entitlements that are user-facing: its licence's, raised or added by add-ons and boosts, and the combined ones its sources make up as a total, without the sources. An entitlement that is not user-facing is not listed.
    */
   entitlements: Array<PortalEntitlementWritable>;
   /**
@@ -20572,6 +20935,265 @@ export type GetEntitlementsUsageMetricsResponses = {
 export type GetEntitlementsUsageMetricsResponse =
   GetEntitlementsUsageMetricsResponses[keyof GetEntitlementsUsageMetricsResponses];
 
+export type ListEntitlementResourcesData = {
+  body?: never;
+  path: {
+    /**
+     * Instance slug
+     */
+    instanceSlug: string;
+    /**
+     * Slug of an entitlement whose limitScope is RESOURCE
+     */
+    entitlementSlug: string;
+  };
+  query?: {
+    /**
+     * Opaque pagination cursor from a previous response's nextCursor
+     */
+    cursor?: string;
+    /**
+     * Maximum number of resources to return (default 50, max 200)
+     */
+    limit?: number;
+  };
+  url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources";
+};
+
+export type ListEntitlementResourcesErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type ListEntitlementResourcesError =
+  ListEntitlementResourcesErrors[keyof ListEntitlementResourcesErrors];
+
+export type ListEntitlementResourcesResponses = {
+  /**
+   * OK
+   */
+  200: PageEntitlementResource;
+};
+
+export type ListEntitlementResourcesResponse =
+  ListEntitlementResourcesResponses[keyof ListEntitlementResourcesResponses];
+
+export type DeleteEntitlementResourceData = {
+  body?: never;
+  path: {
+    /**
+     * Instance slug
+     */
+    instanceSlug: string;
+    /**
+     * Slug of an entitlement whose limitScope is RESOURCE
+     */
+    entitlementSlug: string;
+    /**
+     * The resource: the vendor's own identifier for the object, 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively, and neither . nor .. . It must contain no personal data: anyone who can read the instance can read it. Percent-escapes in the segment are decoded once. A key that does not match answers 422 DeleteEntitlementResource.InvalidResourceKey.
+     */
+    resourceKey: string;
+  };
+  query?: never;
+  url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}";
+};
+
+export type DeleteEntitlementResourceErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type DeleteEntitlementResourceError =
+  DeleteEntitlementResourceErrors[keyof DeleteEntitlementResourceErrors];
+
+export type DeleteEntitlementResourceResponses = {
+  /**
+   * No Content
+   */
+  204: void;
+};
+
+export type DeleteEntitlementResourceResponse =
+  DeleteEntitlementResourceResponses[keyof DeleteEntitlementResourceResponses];
+
+export type GetEntitlementResourceUsageMetricsData = {
+  body?: never;
+  path: {
+    /**
+     * Instance slug
+     */
+    instanceSlug: string;
+    /**
+     * Slug of an entitlement whose limitScope is RESOURCE
+     */
+    entitlementSlug: string;
+    /**
+     * The resource: the vendor's own identifier for the object, 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively, and neither . nor .. . It must contain no personal data: anyone who can read the instance can read it. Percent-escapes in the segment are decoded once. A key that does not match answers 422 GetEntitlementResourceUsage.InvalidResourceKey.
+     */
+    resourceKey: string;
+  };
+  query?: never;
+  url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}/usage";
+};
+
+export type GetEntitlementResourceUsageMetricsErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type GetEntitlementResourceUsageMetricsError =
+  GetEntitlementResourceUsageMetricsErrors[keyof GetEntitlementResourceUsageMetricsErrors];
+
+export type GetEntitlementResourceUsageMetricsResponses = {
+  /**
+   * OK
+   */
+  200: EntitlementUsage;
+};
+
+export type GetEntitlementResourceUsageMetricsResponse =
+  GetEntitlementResourceUsageMetricsResponses[keyof GetEntitlementResourceUsageMetricsResponses];
+
+export type ReportEntitlementResourceUsageMetricData = {
+  body: ReportEntitlementUsageBodyWritable;
+  headers?: {
+    /**
+     * Optional idempotency key: the id of the business event this report counts, 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively. A report sent again with the same key and the same behavior and value within KAITEN_USAGE_IDEMPOTENCY_WINDOW (35 days by default) is applied once: the retry answers 200 with the original response and the Idempotent-Replayed header, and changes nothing. The same key with another behavior or value answers 409 ReportEntitlementUsageMetric.TransactionIdReused. A rejected report does not consume its key. Scoped to the instance, the entitlement and the resource: one business event may feed two resources under one key, as it may feed two entitlements. Stored and read back as transactionId.
+     */
+    "Idempotency-Key"?: string;
+  };
+  path: {
+    /**
+     * Instance slug
+     */
+    instanceSlug: string;
+    /**
+     * Slug of an entitlement whose limitScope is RESOURCE
+     */
+    entitlementSlug: string;
+    /**
+     * The vendor's own identifier for the object this usage counts for: 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively (Stigg and stigg are two resources), and neither . nor .. . The resource needs no declaring: its first accepted report creates its counter. It must contain no personal data: anyone who can read the instance can read it, as with a report's metadata. Percent-escapes in the segment are decoded once (comp%3A123 is comp:123). A key that does not match answers 422 ReportEntitlementUsageMetric.InvalidResourceKey.
+     */
+    resourceKey: string;
+  };
+  query?: never;
+  url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/resources/{resourceKey}/usage";
+};
+
+export type ReportEntitlementResourceUsageMetricErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Conflict
+   */
+  409: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+  /**
+   * Service Unavailable
+   */
+  503: Problem;
+};
+
+export type ReportEntitlementResourceUsageMetricError =
+  ReportEntitlementResourceUsageMetricErrors[keyof ReportEntitlementResourceUsageMetricErrors];
+
+export type ReportEntitlementResourceUsageMetricResponses = {
+  /**
+   * OK
+   */
+  200: ReportedEntitlementUsage;
+};
+
+export type ReportEntitlementResourceUsageMetricResponse =
+  ReportEntitlementResourceUsageMetricResponses[keyof ReportEntitlementResourceUsageMetricResponses];
+
 export type GetEntitlementUsageMetricsData = {
   body?: never;
   path: {
@@ -20878,6 +21500,10 @@ export type ListUsageReportsData = {
      * Only the report sent with this idempotency key
      */
     transactionId?: string;
+    /**
+     * Only the reports of this resource, for an entitlement that counts per resource (limitScope RESOURCE): the vendor's own identifier for the object, 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively. A key that names no resource of the pair matches nothing.
+     */
+    resourceKey?: string;
   };
   url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/usage/reports";
 };
@@ -20945,6 +21571,10 @@ export type ExportUsageReportsData = {
      * csv (the default): RFC 4180 with a header row. json: NDJSON, one report per line, in the shape listUsageReports returns. Anything else answers 422 ExportUsageReports.InvalidFormat.
      */
     format?: string;
+    /**
+     * Only the reports of this resource, for an entitlement that counts per resource (limitScope RESOURCE): the vendor's own identifier for the object, 1 to 128 characters of [A-Za-z0-9._:-], matched exactly and case-sensitively. A key that names no resource of the pair matches nothing.
+     */
+    resourceKey?: string;
   };
   url: "/instances/{instanceSlug}/entitlements/{entitlementSlug}/usage/reports/export";
 };
@@ -23287,6 +23917,118 @@ export type UpdateConversionRuleResponses = {
 
 export type UpdateConversionRuleResponse =
   UpdateConversionRuleResponses[keyof UpdateConversionRuleResponses];
+
+export type GetLicenseEntitlementNotesData = {
+  body?: never;
+  path: {
+    /**
+     * License version slug
+     */
+    licenseSlug: string;
+  };
+  query?: never;
+  url: "/licenses/{licenseSlug}/entitlement-notes";
+};
+
+export type GetLicenseEntitlementNotesErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type GetLicenseEntitlementNotesError =
+  GetLicenseEntitlementNotesErrors[keyof GetLicenseEntitlementNotesErrors];
+
+export type GetLicenseEntitlementNotesResponses = {
+  /**
+   * OK
+   */
+  200: Array<LicenseEntitlementNote>;
+};
+
+export type GetLicenseEntitlementNotesResponse =
+  GetLicenseEntitlementNotesResponses[keyof GetLicenseEntitlementNotesResponses];
+
+export type UpdateLicenseEntitlementNotesData = {
+  body: LicenseEntitlementNoteChanges;
+  path: {
+    /**
+     * License version slug
+     */
+    licenseSlug: string;
+  };
+  query?: never;
+  url: "/licenses/{licenseSlug}/entitlement-notes";
+};
+
+export type UpdateLicenseEntitlementNotesErrors = {
+  /**
+   * Bad Request
+   */
+  400: Problem;
+  /**
+   * Unauthorized
+   */
+  401: Problem;
+  /**
+   * Forbidden
+   */
+  403: Problem;
+  /**
+   * Not Found
+   */
+  404: Problem;
+  /**
+   * Conflict
+   */
+  409: Problem;
+  /**
+   * Request Entity Too Large
+   */
+  413: Problem;
+  /**
+   * Unprocessable Entity
+   */
+  422: Problem;
+  /**
+   * Internal Server Error
+   */
+  500: Problem;
+};
+
+export type UpdateLicenseEntitlementNotesError =
+  UpdateLicenseEntitlementNotesErrors[keyof UpdateLicenseEntitlementNotesErrors];
+
+export type UpdateLicenseEntitlementNotesResponses = {
+  /**
+   * OK
+   */
+  200: Array<LicenseEntitlementNote>;
+};
+
+export type UpdateLicenseEntitlementNotesResponse =
+  UpdateLicenseEntitlementNotesResponses[keyof UpdateLicenseEntitlementNotesResponses];
 
 export type GetLicenseEntitlementsData = {
   body?: never;
@@ -28983,6 +29725,26 @@ export type OnInstanceEntitlementMaximumExceededWebhookPayload = {
 export type OnInstanceEntitlementMaximumExceededWebhookRequest = {
   body: OnInstanceEntitlementMaximumExceededWebhookPayload;
   key: "com.kaiten.instance.entitlement.v1.maximum_exceeded";
+  path?: never;
+  query?: never;
+};
+
+export type OnInstanceEntitlementResourceDeletedWebhookPayload = {
+  data: InstanceEntitlementResourceDeletedDelivered;
+  headers?: EventHeaders;
+  /**
+   * Event name
+   */
+  name: "INSTANCE_ENTITLEMENT_RESOURCE_DELETED";
+  /**
+   * Event type
+   */
+  type: "com.kaiten.instance.entitlement.v1.resource_deleted";
+};
+
+export type OnInstanceEntitlementResourceDeletedWebhookRequest = {
+  body: OnInstanceEntitlementResourceDeletedWebhookPayload;
+  key: "com.kaiten.instance.entitlement.v1.resource_deleted";
   path?: never;
   query?: never;
 };
