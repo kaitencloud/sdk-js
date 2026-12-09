@@ -167,7 +167,7 @@ export function PaymentMethodCard({
         unstyled={unstyled}
         variant={needsAttention ? "default" : "outline"}
         size="sm"
-        disabled={busy}
+        busy={busy}
         onClick={() => void method.start()}
       >
         {starting ? words.opening : paymentMethod ? words.update : words.add}
@@ -177,7 +177,7 @@ export function PaymentMethodCard({
           unstyled={unstyled}
           variant="outline"
           size="sm"
-          disabled={busy}
+          busy={busy}
           onClick={() => void method.complete()}
         >
           {/* Checking again is a retry of the same thing: the page may have been finished since. */}
@@ -189,7 +189,7 @@ export function PaymentMethodCard({
           unstyled={unstyled}
           variant="outline"
           size="sm"
-          disabled={providerPortal.isPending}
+          busy={providerPortal.isPending}
           onClick={openProviderPortal}
         >
           {words.manage}

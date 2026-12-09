@@ -1090,6 +1090,25 @@ describe("the payment", () => {
     );
   });
 
+  test("the button that asks for a new card's page keeps the keyboard's place while it waits", async () => {
+    vi.spyOn(window, "open").mockReturnValue({ opener: window } as unknown as Window);
+    const client = selling(() => subscribed("failed"), dryRun, demoPortal());
+    await draw(client);
+    await press(button(/^Subscribe/));
+
+    // The page is asked for, and not given yet.
+    const asked = vi
+      .spyOn(client, "createPaymentMethodSession")
+      .mockReturnValue(new Promise(() => {}));
+    const update = button("Update payment method");
+    await press(update);
+    // `disabled` would drop the focus to the page: out of use, it says so and stays focusable.
+    expect(update.getAttribute("aria-disabled")).toBe("true");
+    expect((update as HTMLButtonElement).disabled).toBe(false);
+    await press(update);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   test("a payment not known yet that is found declined becomes a declined card, with the ways out", async () => {
     const client = selling(() => subscribed("processing"), dryRun, demoPortal());
     await draw(client);

@@ -707,7 +707,7 @@ function Outcome({ checkout, unstyled }: { checkout: UseCheckoutResult; unstyled
           <Action
             unstyled={unstyled}
             variant={method.status === "saved" ? "outline" : "default"}
-            disabled={method.status === "opening" || method.status === "saving"}
+            busy={method.status === "opening" || method.status === "saving"}
             onClick={() => void method.start()}
           >
             {words.updatePaymentMethod}

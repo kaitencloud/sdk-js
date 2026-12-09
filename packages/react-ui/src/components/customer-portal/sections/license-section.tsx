@@ -449,14 +449,20 @@ function PlanActions({
     );
   }
 
+  // A button whose action runs is out of use, yet still where the keyboard is: `aria-disabled`, not
+  // `disabled`, which would drop the focus to the page, and a press on it does nothing.
   return (
     <div className={cn("flex flex-wrap gap-2", rowClassName)}>
       {onUpgradeVersion && (
         <Button
           size="sm"
-          disabled={pendingAction === "upgrade"}
+          aria-disabled={pendingAction === "upgrade" || undefined}
           aria-busy={pendingAction === "upgrade"}
-          onClick={() => void trigger("upgrade", onUpgradeVersion, "kaiten:plan-changed")}
+          onClick={
+            pendingAction === "upgrade"
+              ? undefined
+              : () => void trigger("upgrade", onUpgradeVersion, "kaiten:plan-changed")
+          }
         >
           {upgradeLabel ?? localization.currentPlan.upgradeVersion}
         </Button>
@@ -465,9 +471,13 @@ function PlanActions({
         <Button
           size="sm"
           variant="outline"
-          disabled={pendingAction === "quota"}
+          aria-disabled={pendingAction === "quota" || undefined}
           aria-busy={pendingAction === "quota"}
-          onClick={() => void trigger("quota", onAddQuota, "kaiten:quota-added")}
+          onClick={
+            pendingAction === "quota"
+              ? undefined
+              : () => void trigger("quota", onAddQuota, "kaiten:quota-added")
+          }
         >
           {localization.currentPlan.addQuota}
         </Button>
@@ -476,9 +486,13 @@ function PlanActions({
         <Button
           size="sm"
           variant="outline"
-          disabled={pendingAction === "addon"}
+          aria-disabled={pendingAction === "addon" || undefined}
           aria-busy={pendingAction === "addon"}
-          onClick={() => void trigger("addon", onAddAddOn, "kaiten:addon-added")}
+          onClick={
+            pendingAction === "addon"
+              ? undefined
+              : () => void trigger("addon", onAddAddOn, "kaiten:addon-added")
+          }
         >
           {localization.currentPlan.addAddOns}
         </Button>
