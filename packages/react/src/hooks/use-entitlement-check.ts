@@ -8,10 +8,34 @@ import { useTrackHook } from "../telemetry/context.tsx";
 import { useKaitenContext } from "../providers/kaiten-provider.tsx";
 import { warnUnknownEntitlement } from "../lib/unknown-entitlement.ts";
 import { useEntitlements } from "./use-kaiten-entitlements.ts";
+import { useResourceUsage } from "./use-resource-usage.ts";
 
 export interface EntitlementCheckOptions {
   /** Minimum remaining numeric units required for NUMBER entitlements. */
   min?: number;
+  /**
+   * Check one resource, on an entitlement that counts per resource
+   * (`limitScope: "RESOURCE"`): "can this workspace take one more?". `current`,
+   * `remaining`, `percentage` and `allowed` are then that resource's counter
+   * measured against the entitlement's limit, which is the limit of each
+   * resource. A resource nothing was reported for reads 0, so the check before
+   * creating its first object answers on an empty counter.
+   *
+   * Without it, the check reads the entitlement's own row, which for such an
+   * entitlement is its highest counter, as Kaiten reads it: once one resource
+   * is full, the check refuses for every resource.
+   *
+   * It costs one request per resource, under `mode="authenticated"` only, with
+   * a client that has `getInstanceEntitlementResourceUsage`; the read is shared
+   * with `useUsage(slug, { resourceKey })` and refreshed by
+   * `useReportUsage`'s answer for that resource. When the resource cannot be
+   * read (another mode, an older client, a failed read, or an entitlement
+   * that counts per instance, which the API refuses to read per resource), the
+   * check falls back to the entitlement's own row and `error` says why: that
+   * row is the highest counter, so a check it allows is allowed for every
+   * resource. Ignored on BOOLEAN and CONFIG entitlements.
+   */
+  resourceKey?: string;
 }
 
 export interface EntitlementCheckResult {
@@ -27,6 +51,12 @@ export interface EntitlementCheckResult {
    * `null` `remaining`, and never drive a paywall.
    */
   isUnlimited: boolean;
+  /**
+   * Set when the figures are one resource's: the `resourceKey` asked for, once
+   * its counter was read. Absent when the entitlement's own row decided, which
+   * is also the case when the resource could not be read.
+   */
+  resourceKey?: string;
   entitlement: ResolvedEntitlement | null;
   isLoading: boolean;
   error: Error | null;
@@ -52,6 +82,8 @@ export function useEntitlementCheck(
   const entitlements = useEntitlements();
   const { mode } = useKaitenContext();
   const min = options?.min;
+  const resourceKey = options?.resourceKey;
+  const resource = useResourceUsage("useEntitlementCheck", entitlementSlug, resourceKey);
 
   // A slug the org doesn't define answers `allowed: false` — right, and
   // indistinguishable from a real denial, so a typo reads as a feature that is
@@ -135,6 +167,58 @@ export function useEntitlementCheck(
         };
       }
 
+      // The meter reads against what was bought; the gate reads against what
+      // the server accepts, which a soft limit puts higher. Every resource of
+      // an entitlement that counts per resource has the same limit, so both
+      // hold for one resource as for the entitlement.
+      const ceiling = entitlement.maximumAllowedUsage ?? limit;
+      const requiredRemaining = typeof min === "number" ? Math.max(min, 0) : undefined;
+
+      if (resourceKey !== undefined) {
+        // Waiting for the resource's counter: the entitlement's own row would
+        // answer for the highest resource, not this one.
+        if (resource.isLoading) {
+          return {
+            allowed: false,
+            current: 0,
+            limit,
+            percentage: 0,
+            percentageUsed: null,
+            remaining: null,
+            isUnlimited: false,
+            entitlement,
+            isLoading: true,
+            error,
+          };
+        }
+
+        const counter = resource.data?.value;
+        if (counter?.type === "number") {
+          const resourceCurrent = counter.value;
+          const resourceRemaining = Math.max(ceiling - resourceCurrent, 0);
+          const resourcePercentage = limit > 0 ? (resourceCurrent / limit) * 100 : 0;
+          return {
+            allowed:
+              requiredRemaining === undefined
+                ? resourceCurrent < ceiling
+                : resourceRemaining >= requiredRemaining,
+            current: resourceCurrent,
+            limit,
+            percentage: resourcePercentage,
+            percentageUsed: resourcePercentage,
+            remaining: resourceRemaining,
+            isUnlimited: false,
+            resourceKey,
+            entitlement,
+            isLoading,
+            error,
+          };
+        }
+        // Unreadable: the entitlement's own row decides, below, and the
+        // reason travels on `error`.
+      }
+      const resourceError = resourceKey !== undefined ? resource.error : null;
+
       // The grant is known, its consumption is not (the usage read failed).
       // `current` would otherwise default to 0 and answer "allowed" for every
       // capped entitlement at once. Fail closed, the same way an entitlement
@@ -150,19 +234,15 @@ export function useEntitlementCheck(
           isUnlimited: false,
           entitlement,
           isLoading,
-          error,
+          error: error ?? resourceError,
         };
       }
 
-      // The meter reads against what was bought; the gate reads against what
-      // the server accepts, which a soft limit puts higher.
-      const ceiling = entitlement.maximumAllowedUsage ?? limit;
       const percentage = limit > 0 ? (current / limit) * 100 : 0;
       const remaining =
         typeof entitlement.remaining === "number"
           ? entitlement.remaining
           : Math.max(ceiling - current, 0);
-      const requiredRemaining = typeof min === "number" ? Math.max(min, 0) : undefined;
 
       return {
         allowed:
@@ -175,7 +255,7 @@ export function useEntitlementCheck(
         isUnlimited: false,
         entitlement,
         isLoading,
-        error,
+        error: error ?? resourceError,
       };
     }
 
@@ -192,5 +272,15 @@ export function useEntitlementCheck(
       isLoading,
       error,
     };
-  }, [entitlementSlug, entitlements.data, entitlements.error, entitlements.isLoading, min]);
+  }, [
+    entitlementSlug,
+    entitlements.data,
+    entitlements.error,
+    entitlements.isLoading,
+    min,
+    resourceKey,
+    resource.data,
+    resource.error,
+    resource.isLoading,
+  ]);
 }

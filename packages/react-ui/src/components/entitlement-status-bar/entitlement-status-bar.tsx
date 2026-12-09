@@ -16,6 +16,7 @@ import { cn } from "../../lib/utils.ts";
 import { useAssertWrappedByKaitenProvider } from "../../style-root/kaiten-style-root.tsx";
 import { useTrackComponent } from "@kaitencloud/react/internal";
 import { ProgressBar } from "../shared/progress-bar.tsx";
+import { resourceNote } from "../shared/resource-note.ts";
 import { KaitenLogoIcon } from "../shared/kaiten-logo.tsx";
 import { SectionError } from "../shared/section-error.tsx";
 import { isUnlimited } from "../shared/unlimited.tsx";
@@ -152,6 +153,9 @@ function EntitlementStatusBarImpl({
                 {readQuota(entitlement).unavailable
                   ? localization.billingSummary.usageUnavailable
                   : `${used.toLocaleString()} / ${limit.toLocaleString()}`}
+                {resourceNote(entitlement, localization)
+                  ? ` (${resourceNote(entitlement, localization)})`
+                  : ""}
               </li>
             );
           })}
@@ -203,6 +207,9 @@ function EntitlementStatusBarImpl({
           const reading = readQuota(entitlement);
           const used = numberOf(entitlement.currentValue);
           const limit = numberOf(entitlement.limitValue);
+          // Counted per resource: the figure is the fullest resource's, not a total. A
+          // 100px meter has no room for a line, so its name and its tooltip say it.
+          const perResource = resourceNote(entitlement, localization);
 
           return (
             <li key={entitlement.slug} className="ktn-own flex items-center gap-6">
@@ -258,10 +265,12 @@ function EntitlementStatusBarImpl({
                       max={limit}
                       overagePercent={reading.overagePercent}
                       className="h-1.5"
-                      aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}`}
+                      aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                     />
                     <span
                       aria-hidden="true"
+                      title={perResource ?? undefined}
+                      data-slot={perResource ? "entitlement-status-bar-resources" : undefined}
                       className="ktn-own font-ktn-mono text-[10px] text-ktn-muted-foreground"
                     >
                       {compact(used)}/{compact(limit)}

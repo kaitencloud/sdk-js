@@ -1,7 +1,8 @@
 // Copyright 2026 KAITEN INC
 // SPDX-License-Identifier: Apache-2.0
 
-import type { KaitenClientLike } from "../client/client.ts";
+import type { KaitenClientLike, ListEntitlementResourcesOptions } from "../client/client.ts";
+import { assertResourceKey } from "../client/resource-key.ts";
 import type {
   EntitlementUsage,
   KaitenCatalog,
@@ -10,6 +11,8 @@ import type {
   ReportUsageResult,
   ResolvedEntitlement,
 } from "../client/types.ts";
+import type { PageEntitlementResource } from "../core/index.ts";
+import { KaitenError } from "../core/runtime/errors.ts";
 import { demoCatalog, demoSnapshot } from "./fixtures.ts";
 
 export interface MockKaitenClientOptions {
@@ -29,6 +32,18 @@ export interface MockKaitenClientOptions {
   error?: Error;
   /** Notified on `reportUsage`, for asserting a component reported what it should. */
   onReportUsage?: (instanceSlug: string, entitlementSlug: string, input: ReportUsageInput) => void;
+  /**
+   * The counters to start from, on entitlements that count per resource: by
+   * entitlement slug, each resource's counter, such as
+   * `{ "seats-per-workspace": { "ws-1": 3, "ws-2": 10 } }`. Each entitlement
+   * named counts per resource from the start, and its row in the snapshot reads
+   * as its highest counter, with how many resources there are and how many are
+   * at the limit, as the API's does.
+   *
+   * A snapshot's `resources` summary alone seeds no counter: it says how many
+   * resources there are, not what each one holds.
+   */
+  resources?: Record<string, Record<string, number>>;
 }
 
 export interface MockKaitenClient extends KaitenClientLike {
@@ -44,6 +59,26 @@ export interface MockKaitenClient extends KaitenClientLike {
     entitlementSlug: string;
     input: ReportUsageInput;
   }[];
+  /**
+   * One page of the resources that hold a counter, in `resourceKey` order, as
+   * `KaitenClient.listInstanceEntitlementResources` reads them. The cursor is
+   * the double's own.
+   */
+  listInstanceEntitlementResources: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    options?: ListEntitlementResourcesOptions,
+  ) => Promise<PageEntitlementResource>;
+  /**
+   * Forgets one resource's counter, as
+   * `KaitenClient.deleteInstanceEntitlementResource` does: the entitlement then
+   * reads as the highest counter left. Safe to repeat.
+   */
+  deleteInstanceEntitlementResource: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ) => Promise<void>;
 }
 
 // Re-derives the fields the snapshot normalizer computes, so a reported usage
@@ -89,28 +124,19 @@ function applyUsage(
 }
 
 /**
- * A report on one resource of an entitlement that counts per resource: the
- * resource's counter moves, and the entitlement reads as the highest counter,
- * with how many resources there are and how many have reached the limit, as the
- * API answers.
+ * The row of an entitlement that counts per resource, from its counters: it
+ * reads as the highest counter (0 when none is left), with how many resources
+ * there are and how many have reached the limit, as the API answers.
  */
-function applyResourceUsage(
+function applyCounters(
   entitlement: ResolvedEntitlement,
   counters: Map<string, number>,
-  resourceKey: string,
-  input: ReportUsageInput,
 ): ResolvedEntitlement {
-  if (input.value.type !== "number") return entitlement;
-  const previous = counters.get(resourceKey) ?? 0;
-  counters.set(
-    resourceKey,
-    input.behavior === "set" ? input.value.value : previous + input.value.value,
-  );
   const limit = entitlement.limitValue.type === "number" ? entitlement.limitValue.value : -1;
   const values = [...counters.values()];
   return {
     ...applyUsage(entitlement, {
-      value: { type: "number", value: Math.max(...values) },
+      value: { type: "number", value: values.length > 0 ? Math.max(...values) : 0 },
       behavior: "set",
     }),
     resources: {
@@ -119,6 +145,10 @@ function applyResourceUsage(
     },
   };
 }
+
+/** A refusal with the status and code the API answers. */
+const refusal = (code: string, detail: string): KaitenError =>
+  new KaitenError({ title: detail, status: 422, code, detail });
 
 /**
  * A `KaitenClient` backed by in-memory fixtures instead of an API.
@@ -136,17 +166,32 @@ function applyResourceUsage(
  *
  * It is a fake, not a stub: `reportUsage` moves the usage it reports, so meters,
  * percentages and `near_limit`/`over_limit` transitions behave as they will
- * against the real API. A report with a `resourceKey` moves that resource's
- * counter, which `getInstanceEntitlementResourceUsage` reads (0 for a resource
- * nothing was reported for), and the entitlement reads as the highest of them.
- * Pass `delayMs` to hold loading states still, or `error` to drive failure
- * states.
+ * against the real API. Pass `delayMs` to hold loading states still, or `error`
+ * to drive failure states.
+ *
+ * Entitlements that count per resource keep one counter per resource, as the
+ * API does: a report with a `resourceKey` moves (or creates) that resource's
+ * counter, `getInstanceEntitlementResourceUsage` reads it (0 for a resource
+ * nothing was reported for), `listInstanceEntitlementResources` lists them and
+ * `deleteInstanceEntitlementResource` forgets one, and the entitlement reads
+ * as the highest of them. Seed counters with `resources`. The counters outlive
+ * `setSnapshot`, as a resource outlives a licence change.
+ *
+ * It refuses what the API refuses, with the same 422 and code, once it knows
+ * how an entitlement counts: per resource when its row says
+ * `limitScope: "RESOURCE"`, carries a `resources` summary, or holds counters;
+ * per instance when its row says `limitScope: "INSTANCE"`. A report without a
+ * `resourceKey` on the first is refused (`ResourceKeyRequired`), and on the
+ * second a report with one (`ResourceKeyNotAllowed`) and every read, list or
+ * deletion of a resource (`NotPerResource`). A `resourceKey` outside the API's
+ * format is refused as `KaitenClient` refuses it. An entitlement whose row says
+ * neither takes a resource's report, and counts per resource from then on.
  */
 export function createMockKaitenClient(options: MockKaitenClientOptions = {}): MockKaitenClient {
   let catalog = options.catalog ?? demoCatalog();
   let snapshot = options.snapshot ?? demoSnapshot();
   const usageReports: MockKaitenClient["usageReports"] = [];
-  // Per entitlement, the counter of each resource reported on.
+  // Per entitlement, the counter of each resource reported on or seeded.
   const resourceCounters = new Map<string, Map<string, number>>();
   const countersOf = (entitlementSlug: string): Map<string, number> => {
     let counters = resourceCounters.get(entitlementSlug);
@@ -156,6 +201,44 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
     }
     return counters;
   };
+  const entitlementOf = (entitlementSlug: string): ResolvedEntitlement | undefined =>
+    snapshot.entitlements.find((each) => each.slug === entitlementSlug);
+  // How the entitlement counts, as far as the double knows: `undefined` when
+  // nothing says.
+  const scopeOf = (entitlementSlug: string): "INSTANCE" | "RESOURCE" | undefined => {
+    const entitlement = entitlementOf(entitlementSlug);
+    if (entitlement?.limitScope === "INSTANCE") return "INSTANCE";
+    if (
+      entitlement?.limitScope === "RESOURCE" ||
+      entitlement?.resources !== undefined ||
+      resourceCounters.has(entitlementSlug)
+    ) {
+      return "RESOURCE";
+    }
+    return undefined;
+  };
+  const refuseInstanceScope = (entitlementSlug: string, operation: string): void => {
+    if (scopeOf(entitlementSlug) === "INSTANCE") {
+      throw refusal(
+        `${operation}.NotPerResource`,
+        `The entitlement ${entitlementSlug} counts per instance and has no resources.`,
+      );
+    }
+  };
+  const recount = (entitlementSlug: string): void => {
+    const counters = countersOf(entitlementSlug);
+    snapshot = {
+      ...snapshot,
+      entitlements: snapshot.entitlements.map((entitlement) =>
+        entitlement.slug === entitlementSlug ? applyCounters(entitlement, counters) : entitlement,
+      ),
+    };
+  };
+  for (const [entitlementSlug, seeded] of Object.entries(options.resources ?? {})) {
+    const counters = countersOf(entitlementSlug);
+    for (const [resourceKey, value] of Object.entries(seeded)) counters.set(resourceKey, value);
+    recount(entitlementSlug);
+  }
 
   async function settle(): Promise<void> {
     if (options.delayMs && options.delayMs > 0) {
@@ -196,20 +279,42 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
       input: ReportUsageInput,
     ): Promise<ReportUsageResult> {
       await settle();
+      const { resourceKey } = input;
+      // Refused before it counts, as the API refuses it: a refused report
+      // creates nothing and is not recorded.
+      if (resourceKey !== undefined) {
+        assertResourceKey(resourceKey, "ReportEntitlementUsageMetric.InvalidResourceKey");
+        if (scopeOf(entitlementSlug) === "INSTANCE") {
+          throw refusal(
+            "ReportEntitlementUsageMetric.ResourceKeyNotAllowed",
+            `The entitlement ${entitlementSlug} counts per instance: report without a resourceKey.`,
+          );
+        }
+      } else if (scopeOf(entitlementSlug) === "RESOURCE") {
+        throw refusal(
+          "ReportEntitlementUsageMetric.ResourceKeyRequired",
+          `The entitlement ${entitlementSlug} counts per resource: report with a resourceKey.`,
+        );
+      }
       usageReports.push({ instanceSlug, entitlementSlug, input });
       options.onReportUsage?.(instanceSlug, entitlementSlug, input);
 
-      const { resourceKey } = input;
-      snapshot = {
-        ...snapshot,
-        entitlements: snapshot.entitlements.map((entitlement) =>
-          entitlement.slug !== entitlementSlug
-            ? entitlement
-            : resourceKey === undefined
-              ? applyUsage(entitlement, input)
-              : applyResourceUsage(entitlement, countersOf(entitlementSlug), resourceKey, input),
-        ),
-      };
+      if (resourceKey === undefined) {
+        snapshot = {
+          ...snapshot,
+          entitlements: snapshot.entitlements.map((entitlement) =>
+            entitlement.slug === entitlementSlug ? applyUsage(entitlement, input) : entitlement,
+          ),
+        };
+      } else if (input.value.type === "number") {
+        const counters = countersOf(entitlementSlug);
+        const previous = counters.get(resourceKey) ?? 0;
+        counters.set(
+          resourceKey,
+          input.behavior === "set" ? input.value.value : previous + input.value.value,
+        );
+        recount(entitlementSlug);
+      }
 
       const updated = snapshot.entitlements.find(
         (entitlement) => entitlement.slug === entitlementSlug,
@@ -254,7 +359,9 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
       resourceKey: string,
     ): Promise<EntitlementUsage> {
       await settle();
-      const entitlement = snapshot.entitlements.find((each) => each.slug === entitlementSlug);
+      assertResourceKey(resourceKey, "GetEntitlementResourceUsage.InvalidResourceKey");
+      refuseInstanceScope(entitlementSlug, "GetEntitlementResourceUsage");
+      const entitlement = entitlementOf(entitlementSlug);
       return {
         entitlementId: entitlement?.id ?? entitlementSlug,
         entitlementSlug,
@@ -264,6 +371,49 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
         value: { type: "number", value: countersOf(entitlementSlug).get(resourceKey) ?? 0 },
         ...(entitlement?.limitValue.type === "number" ? { limit: entitlement.limitValue } : {}),
       };
+    },
+
+    async listInstanceEntitlementResources(
+      _instanceSlug: string,
+      entitlementSlug: string,
+      { cursor, limit = 50 }: ListEntitlementResourcesOptions = {},
+    ): Promise<PageEntitlementResource> {
+      await settle();
+      refuseInstanceScope(entitlementSlug, "ListEntitlementResources");
+      // Bytewise order, as the API lists them; the cursor is the last key served.
+      const keys = [...(resourceCounters.get(entitlementSlug)?.keys() ?? [])].sort((a, b) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      );
+      const after = cursor === undefined ? keys : keys.filter((key) => key > cursor);
+      const page = after.slice(0, Math.min(Math.max(limit, 1), 200));
+      const hasMore = after.length > page.length;
+      const entitlement = entitlementOf(entitlementSlug);
+      return {
+        hasMore,
+        items: page.map((resourceKey) => ({
+          resourceKey,
+          value: { type: "number", value: countersOf(entitlementSlug).get(resourceKey) ?? 0 },
+          ...(entitlement?.currentPeriodStart
+            ? { currentPeriodStart: entitlement.currentPeriodStart }
+            : {}),
+          ...(entitlement?.currentPeriodEnd
+            ? { currentPeriodEnd: entitlement.currentPeriodEnd }
+            : {}),
+        })),
+        ...(hasMore ? { nextCursor: page.at(-1) } : {}),
+      };
+    },
+
+    async deleteInstanceEntitlementResource(
+      _instanceSlug: string,
+      entitlementSlug: string,
+      resourceKey: string,
+    ): Promise<void> {
+      await settle();
+      assertResourceKey(resourceKey, "DeleteEntitlementResource.InvalidResourceKey");
+      refuseInstanceScope(entitlementSlug, "DeleteEntitlementResource");
+      const counters = resourceCounters.get(entitlementSlug);
+      if (counters?.delete(resourceKey)) recount(entitlementSlug);
     },
   };
 }

@@ -443,7 +443,7 @@ you make:
 | `usage.getByInstance()`, `usage.getDetail()`                          | `read:instances`                                                         |
 | `usage.getResource()`, `usage.listResources()`                        | `read:instances`                                                         |
 | `usage.getByGroup()`                                                  | `read:entitlements`                                                      |
-| `usage.report()`                                                      | `write:instances`                                                        |
+| `usage.report()`, `usage.deleteResource()`                            | `write:instances`                                                        |
 | `ai.reserve`, `commit`, `release`, `run`, `refund`                    | `write:instances`                                                        |
 | `ai.listInferences`, `listOrganizationInferences`, `listReservations` | `read:instances`                                                         |
 
@@ -642,19 +642,45 @@ usage.resourceKey; // "workspace:…": usage.value is that workspace's counter
 The report is the same as any other, body, key, retries and errors, on the
 resource's counter. A malformed `resourceKey` is refused before anything is sent,
 with the `KaitenError` the API answers (422,
-`ReportEntitlementUsageMetric.InvalidResourceKey`). The API refuses a
-`resourceKey` on an entitlement that counts per instance (`ResourceKeyNotAllowed`),
-and a report that would open more resources than an instance may count
-(`ResourceLimitReached`).
+`ReportEntitlementUsageMetric.InvalidResourceKey`). The API answers the other
+mistakes with a 422 `KaitenError` whose `code` says which:
+
+| `code`                                               | When                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `ReportEntitlementUsageMetric.ResourceKeyRequired`   | a report **without** a `resourceKey` on an entitlement that counts per resource       |
+| `ReportEntitlementUsageMetric.ResourceKeyNotAllowed` | a report with a `resourceKey` on an entitlement that counts per instance              |
+| `ReportEntitlementUsageMetric.ResourceLimitReached`  | a report that would open more resources than an instance may count (10000 by default) |
+| `GetEntitlementResourceUsage.NotPerResource`         | `usage.getResource()` on an entitlement that counts per instance                      |
+| `ListEntitlementResources.NotPerResource`            | `usage.listResources()` on an entitlement that counts per instance                    |
+| `DeleteEntitlementResource.NotPerResource`           | `usage.deleteResource()` on an entitlement that counts per instance                   |
+
+`ResourceKeyRequired` is what an unchanged `reportUsage` call gets once an
+entitlement it reports on is made to count per resource: such an entitlement has
+no counter of its own to report on.
 
 `usage.getResource(instance, entitlement, resourceKey)` reads one resource's
-counter (0 for a resource nothing was reported for), and
-`usage.listResources(instance, entitlement, { cursor, limit })` a page of those
-that hold one. The entitlement's own usage reads as its highest counter, and its
-row in the snapshot carries `resources: { count, atLimit }`: how many resources
-hold a counter and how many have reached the limit. A Kaiten released before
-per-resource entitlements does not know that summary: the client asks its GraphQL
-API for the snapshot without it, once it has said so, and the summary is absent.
+counter (0 for a resource nothing was reported for, so the check before creating
+one works), and `usage.listResources(instance, entitlement, { cursor, limit })` a
+page of those that hold one, in `resourceKey` order. The entitlement's own usage
+reads as its highest counter, and its row in the snapshot carries
+`resources: { count, atLimit }`: how many resources hold a counter and how many
+have reached the limit. A snapshot entitlement, and a plan's entitlement in the
+catalogue, also say `limitScope: "INSTANCE" | "RESOURCE"`, what the limit
+applies to; a customer session's portal says it by whether the entitlement
+carries a summary. Kaiten 26.12.0 is the first release to say either. An older
+one refuses the GraphQL documents that ask for them, so the client asks again
+without them, once for its lifetime, and both are absent: read an absent
+`limitScope` as "not known", never as `INSTANCE`. The REST composition carries
+`resources` but not `limitScope`.
+
+When the object a resource counted for is deleted in your product, forget its
+counter with `usage.deleteResource(instance, entitlement, resourceKey)`. The
+resource stops counting toward the ceiling of resources of the instance, past
+which a report that opens a new one is refused (`ResourceLimitReached`), and the
+entitlement reads as the highest counter left. Its past reports stay in the
+usage history. Deleting is safe to repeat (the API answers 204 either way), and
+a report for the same key afterwards starts a new counter at zero. Kaiten sends
+the `resource_deleted` webhook only when a counter existed.
 
 - **Browsers.** The header is not one a browser sends on its own: a page that
   reports usage from the browser triggers a preflight, which the API answers by
@@ -774,9 +800,36 @@ It is a **fake, not a stub**. `reportUsage` moves the usage it reports —
 status change together, as the snapshot normalizer does — so a usage meter that
 looks right against the fixtures behaves the same against the API.
 
-A report with a `resourceKey` moves that resource's counter, which
-`getInstanceEntitlementResourceUsage` reads (0 for a resource nothing was reported for), and
-the entitlement reads as the highest of them, with its `resources` summary.
+An entitlement that counts per resource keeps one counter per resource, as the API does. A
+report with a `resourceKey` moves (or creates) that resource's counter,
+`getInstanceEntitlementResourceUsage` reads it (0 for a resource nothing was reported for),
+`listInstanceEntitlementResources` pages through them in key order and
+`deleteInstanceEntitlementResource` forgets one; the entitlement reads as the highest counter,
+with its `resources` summary. Seed counters with `resources`, which makes each entitlement it
+names count per resource; the counters outlive `setSnapshot`, as resources outlive a licence
+change:
+
+```ts
+const snapshot = demoSnapshot();
+const client = createMockKaitenClient({
+  snapshot: {
+    ...snapshot,
+    entitlements: snapshot.entitlements.map((each) =>
+      each.slug === "seats" ? { ...each, limitScope: "RESOURCE" } : each,
+    ),
+  },
+  resources: { seats: { "ws-1": 25, "ws-2": 4 } }, // ws-1 is full, ws-2 has room
+});
+```
+
+It refuses what the API refuses, with the same 422 and `code`, once it knows how an
+entitlement counts: per resource when its row says `limitScope: "RESOURCE"`, carries a
+`resources` summary or holds counters, per instance when it says `limitScope: "INSTANCE"`. A
+report without a `resourceKey` on the first is refused (`ResourceKeyRequired`); on the second a
+report with one (`ResourceKeyNotAllowed`) and every read, list or deletion of a resource
+(`NotPerResource`). A `resourceKey` outside the API's format is refused as the client refuses
+it. An entitlement whose row says neither takes a resource's report, and counts per resource
+from then on.
 
 It echoes the key of a report as a current server does: the result's `transactionId` is the
 `transactionId` you passed, `null` without one. It keeps no ledger of keys, so it never answers

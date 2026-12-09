@@ -18,6 +18,13 @@ export interface PaywallTriggerOptions {
   /** Minimum remaining numeric units required: denies when `remaining < min`. */
   min?: number;
   /**
+   * Decide on one resource of an entitlement that counts per resource: see
+   * `EntitlementCheckOptions.resourceKey`. Without it the wall reads the
+   * entitlement's highest counter, and goes up for every resource once one is
+   * full.
+   */
+  resourceKey?: string;
+  /**
    * What to do when there is no entitlement data to decide on: no read ever
    * succeeded, or reads have been failing for longer than the provider's
    * `staleIfErrorMs`, or the usage of the quota could not be read
@@ -117,7 +124,10 @@ export function usePaywallTrigger(
   const options =
     typeof thresholdOrOptions === "number" ? { threshold: thresholdOrOptions } : thresholdOrOptions;
   const threshold = options.threshold ?? 0.8;
-  const check = useEntitlementCheck(entitlementSlug, { min: options.min });
+  const check = useEntitlementCheck(entitlementSlug, {
+    min: options.min,
+    resourceKey: options.resourceKey,
+  });
   const localization = useLocalization();
   const entitlements = useEntitlements();
   const snapshot = useLicensingSnapshot();
@@ -134,7 +144,9 @@ export function usePaywallTrigger(
   // progress bar are meaningful. Boolean/config/flag/unlimited never are, and
   // neither is a quota whose usage could not be read: its `current` is no figure.
   const quota = check.entitlement?.limitValue.type === "number" && !check.isUnlimited;
-  const usageUnread = quota && check.entitlement?.usageUnavailable === true;
+  // A resource's counter that was read decides, whatever the entitlement's own row says.
+  const usageUnread =
+    quota && check.resourceKey === undefined && check.entitlement?.usageUnavailable === true;
   const metered = quota && !usageUnread;
   const remaining = check.remaining;
   const usageWindow = check.entitlement ? usageWindowLabel(check.entitlement, localization) : null;

@@ -13,6 +13,7 @@ import {
   getLicenseEntitlements,
   getLicenses,
   getEntitlementResourceUsageMetrics,
+  deleteEntitlementResource,
   listCustomers,
   listEntitlementResources,
   reportEntitlementResourceUsageMetric,
@@ -47,8 +48,10 @@ import { KaitenTransport } from "../core/index.ts";
 import { createModelsModule, createConversionRulesModule } from "../ai/catalog.ts";
 import type { KaitenModelsModule, KaitenConversionRulesModule } from "../ai/catalog.ts";
 import { createAiModule } from "../ai/module.ts";
+import { assertResourceKey } from "./resource-key.ts";
 import type { KaitenAiModule } from "../ai/module.ts";
 import { LICENSING_CATALOG_QUERY, LICENSING_SNAPSHOT_QUERY } from "../graphql/documents.ts";
+import { refusedSelections, withoutSelections } from "../graphql/newer-selections.ts";
 import type {
   LicensingCatalogQuery,
   LicensingSnapshotQuery,
@@ -166,6 +169,16 @@ export interface KaitenUsageModule {
     entitlementSlug: string,
     options?: ListEntitlementResourcesOptions,
   ) => Promise<PageEntitlementResource>;
+  /**
+   * Forgets one resource's counter, on an entitlement that counts per resource,
+   * once the object it counted for is deleted in your product: see
+   * {@link KaitenClient.deleteInstanceEntitlementResource}.
+   */
+  deleteResource: (
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ) => Promise<void>;
 }
 
 /** A page of {@link KaitenUsageModule.listResources}. */
@@ -396,6 +409,8 @@ function catalogFromGqlLicenses(licenses: LicensingCatalogQuery["licenses"]["ite
         userFacing: grant.entitlement.userFacing,
         displayOrder: grant.entitlement.displayOrder,
         entitlementGroups: grant.entitlement.entitlementGroups,
+        // Null on a BOOLEAN or CONFIG entitlement; not selected for an older Kaiten.
+        ...(grant.entitlement.limitScope ? { limitScope: grant.entitlement.limitScope } : {}),
       },
     }));
 
@@ -435,35 +450,6 @@ function reportBody(input: ReportUsageInput): ReportEntitlementUsageMetricData["
   const { transactionId: _key, resourceKey: _resource, ...body } = input;
   return body;
 }
-
-/**
- * Refuses a `resourceKey` the API would refuse, before the request leaves, with
- * the problem the API answers (`code` is the operation's `InvalidResourceKey`).
- * It is a path segment, and `.` or `..` would not reach the API as one: the
- * URL resolves them, and a report for `..` would land on the entitlement's own
- * counter. A value that is not a string is a programming error, a `TypeError`.
- */
-function assertResourceKey(key: unknown, code: string): asserts key is string {
-  if (typeof key !== "string") {
-    throw new TypeError(`Kaiten: resourceKey must be a string (received ${typeof key}).`);
-  }
-  if (TRANSACTION_ID_PATTERN.test(key) && key !== "." && key !== "..") return;
-  const message =
-    "resourceKey must be 1 to 128 characters of letters, digits, '.', '_', ':' and '-', and neither '.' nor '..'";
-  throw new KaitenError({
-    title: "Invalid resourceKey",
-    status: 422,
-    detail: `${message}. It was refused before the request was sent.`,
-    code,
-    errors: [{ location: "path.resourceKey", message, value: key }],
-  });
-}
-
-/** The API's answer to a snapshot query against a Kaiten that predates per-resource entitlements. */
-const UNKNOWN_RESOURCES_FIELD = /Cannot query field "resources" on type "EntitlementUsage"/;
-
-/** The `resources` selection of `LICENSING_SNAPSHOT_QUERY`, taken out for such a Kaiten. */
-const RESOURCES_SELECTION = /\s*resources\s*\{\s*count\s*atLimit\s*\}/;
 
 /** What the API accepts as a `transactionId`: 1 to 128 characters of `[A-Za-z0-9._:-]`. */
 const TRANSACTION_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -533,9 +519,9 @@ export class KaitenClient implements KaitenClientLike {
   // to be applied once, so it is not retried. It stays set for the life of the
   // client, and is the client's, not the process's.
   private serverEchoesKeys = false;
-  // Cleared once this client's server has refused the snapshot query's `resources`
-  // selection: see `snapshotQuery`.
-  private snapshotSelectsResources = true;
+  // The selections only a newer Kaiten knows that this client's server refused:
+  // see `newerQuery`.
+  private readonly refusedFields = new Set<string>();
   // A publishable key reads the public catalogue and nothing else.
   private readonly publishable: boolean;
 
@@ -602,6 +588,8 @@ export class KaitenClient implements KaitenClientLike {
         this.getInstanceEntitlementResourceUsage(instanceSlug, entitlementSlug, resourceKey),
       listResources: (instanceSlug, entitlementSlug, options) =>
         this.listInstanceEntitlementResources(instanceSlug, entitlementSlug, options),
+      deleteResource: (instanceSlug, entitlementSlug, resourceKey) =>
+        this.deleteInstanceEntitlementResource(instanceSlug, entitlementSlug, resourceKey),
     };
 
     this.ai = createAiModule(this.transport);
@@ -820,9 +808,7 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   private async buildCatalogGraphQL(): Promise<CatalogData> {
-    const first = await this.graphqlRequest<LicensingCatalogQuery>(
-      LICENSING_CATALOG_QUERY.toString(),
-    );
+    const first = await this.newerQuery<LicensingCatalogQuery>(LICENSING_CATALOG_QUERY.toString());
     return catalogFromGqlLicenses(await this.collectGqlLicenses(first.licenses, "getCatalog"));
   }
 
@@ -862,7 +848,7 @@ export class KaitenClient implements KaitenClientLike {
       if (!page.hasMore || !page.nextCursor) return items;
       const cursor: string = page.nextCursor;
 
-      const next = await this.graphqlRequest<LicensingCatalogQuery>(
+      const next = await this.newerQuery<LicensingCatalogQuery>(
         LICENSING_CATALOG_QUERY.toString(),
         { cursor },
       );
@@ -962,28 +948,33 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   /**
-   * Sends `LICENSING_SNAPSHOT_QUERY`, or the same document without its
-   * `resources` selection once this server has said it does not know the field:
-   * a Kaiten that predates per-resource entitlements refuses the whole document
-   * for it, and it would otherwise lose the GraphQL path on every snapshot. The
-   * first such answer costs one more request, and the client remembers it for
-   * its lifetime (a server upgraded under it is read without the summary until
-   * the client is created again). Any other error is the caller's.
+   * Sends a snapshot or catalogue document without the selections this server
+   * has said it does not know (`NEWER_SELECTIONS`: `resources`, `limitScope`).
+   * A Kaiten that predates them refuses the whole document, with one message
+   * per field, and would otherwise lose the GraphQL path on every read. The
+   * first such answer costs one more request, and the client remembers what was
+   * refused for its lifetime (a server upgraded under it is read without those
+   * fields until the client is created again). Any other error is the caller's.
    */
-  private async snapshotQuery(variables: Record<string, unknown>): Promise<LicensingSnapshotQuery> {
-    const document = LICENSING_SNAPSHOT_QUERY.toString();
-    if (this.snapshotSelectsResources) {
+  private async newerQuery<T>(document: string, variables?: Record<string, unknown>): Promise<T> {
+    for (;;) {
       try {
-        return await this.graphqlRequest<LicensingSnapshotQuery>(document, variables);
+        return await this.graphqlRequest<T>(
+          withoutSelections(document, this.refusedFields),
+          variables,
+        );
       } catch (error) {
-        if (!(error instanceof Error) || !UNKNOWN_RESOURCES_FIELD.test(error.message)) throw error;
-        this.snapshotSelectsResources = false;
+        const refused = refusedSelections(error).filter(
+          (selection) => !this.refusedFields.has(selection.field),
+        );
+        if (refused.length === 0) throw error;
+        for (const selection of refused) this.refusedFields.add(selection.field);
       }
     }
-    return this.graphqlRequest<LicensingSnapshotQuery>(
-      document.replace(RESOURCES_SELECTION, ""),
-      variables,
-    );
+  }
+
+  private snapshotQuery(variables: Record<string, unknown>): Promise<LicensingSnapshotQuery> {
+    return this.newerQuery<LicensingSnapshotQuery>(LICENSING_SNAPSHOT_QUERY.toString(), variables);
   }
 
   // Fetches the composed snapshot data in one GraphQL round-trip. Returns null
@@ -1333,6 +1324,40 @@ export class KaitenClient implements KaitenClientLike {
           query: { cursor: options.cursor, limit: options.limit },
         }),
       `listInstanceEntitlementResources(${instanceSlug}, ${entitlementSlug})`,
+    );
+  }
+
+  /**
+   * Forgets one resource's counter, on an entitlement that counts per resource,
+   * when the object it counted for is deleted in your product: a workspace, a
+   * project. The resource stops counting toward the ceiling of resources an
+   * entitlement may count on an instance (`KAITEN_USAGE_MAX_RESOURCES`, 10000 by
+   * default, past which a report that opens a new resource answers 422
+   * `ReportEntitlementUsageMetric.ResourceLimitReached`), and the entitlement's
+   * usage becomes the highest counter among the resources left. Its past
+   * reports stay in the usage history.
+   *
+   * Safe to repeat: the API answers 204 whether or not the resource held a
+   * counter, and announces the deletion (`resource_deleted`) only when it did.
+   * Reporting for the resource again starts a new counter at zero. Needs
+   * `write:instances`. An entitlement that counts per instance answers 422
+   * `DeleteEntitlementResource.NotPerResource`, and a `resourceKey` the API
+   * would refuse is refused before anything is sent.
+   */
+  async deleteInstanceEntitlementResource(
+    instanceSlug: string,
+    entitlementSlug: string,
+    resourceKey: string,
+  ): Promise<void> {
+    assertResourceKey(resourceKey, "DeleteEntitlementResource.InvalidResourceKey");
+    // A 204 has no body: the answer is that it was done, not a value.
+    await this.transport.run(
+      (client) =>
+        deleteEntitlementResource({
+          client,
+          path: { instanceSlug, entitlementSlug, resourceKey },
+        }),
+      `deleteInstanceEntitlementResource(${instanceSlug}, ${entitlementSlug}, ${resourceKey})`,
     );
   }
 

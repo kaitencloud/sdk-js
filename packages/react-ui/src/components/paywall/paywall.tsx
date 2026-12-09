@@ -21,6 +21,7 @@ import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 import { Dialog, DialogDescription, DialogTitle } from "../ui/dialog.tsx";
 import { ProgressBar } from "../shared/progress-bar.tsx";
+import { resourceNote } from "../shared/resource-note.ts";
 import { KaitenBranding } from "../shared/kaiten-branding.tsx";
 import { useSubscriptionWords } from "../shared/billing-words.ts";
 import { describeSubscription, useSubscriptionState } from "../shared/subscription-state.ts";
@@ -136,6 +137,14 @@ export interface PaywallProps {
   threshold?: number;
   /** Minimum remaining numeric units required before the wrapped content unlocks. */
   min?: number;
+  /**
+   * The resource the wrapped content adds to, on an entitlement that counts per
+   * resource (`limitScope: "RESOURCE"`): the wall then decides, and its meter
+   * reads, that resource's counter. Without it, both read the entitlement's
+   * highest counter, so the wall goes up for every resource once one is full.
+   * Authenticated mode only; see `usePaywallTrigger`'s `resourceKey`.
+   */
+  resourceKey?: string;
   mode?: "soft" | "hard";
   /**
    * Fail policy when there is no access data to decide on: no read ever
@@ -168,6 +177,7 @@ function PaywallRoot({
   entitlement,
   threshold = 0.8,
   min,
+  resourceKey,
   mode = "soft",
   onError = "block",
   loading = null,
@@ -182,15 +192,18 @@ function PaywallRoot({
   useTrackComponent("Paywall");
 
   const merged = useMergedAppearance(appearance);
-  const trigger = usePaywallTrigger(entitlement, { threshold, min, onError });
+  const trigger = usePaywallTrigger(entitlement, { threshold, min, resourceKey, onError });
   // The trigger gates on its own, older rule and says nothing of the allowance, which the bar needs
   // to draw the track the grant actually permits.
   const entitlements = useEntitlements();
-  const overagePercent = entitlements.data?.find(
-    (candidate) => candidate.slug === entitlement,
-  )?.limitCapExceededOveragePercent;
+  const granted = entitlements.data?.find((candidate) => candidate.slug === entitlement);
+  const overagePercent = granted?.limitCapExceededOveragePercent;
   const icons = useIcons();
   const localization = useLocalization();
+  // Counted per resource and decided on the entitlement's own row: the meter is the
+  // fullest resource's, not a total. With a `resourceKey` it is that resource's own.
+  const perResource =
+    resourceKey === undefined && granted ? resourceNote(granted, localization) : null;
   const subscriptionWords = useSubscriptionWords();
   const subscriptionState = useSubscriptionState();
   const [dismissed, setDismissed] = React.useState(false);
@@ -381,6 +394,7 @@ function PaywallRoot({
             badgeVariant={badgeVariant}
             trigger={trigger}
             overagePercent={overagePercent}
+            perResource={perResource}
             onUpgrade={upgradeFromModal}
             appearance={merged}
             LockIcon={LockIconComp}
@@ -401,6 +415,7 @@ function PaywallRoot({
         {trigger.metered ? (
           <p>
             {trigger.current} / {trigger.limit}
+            {perResource ? ` (${perResource})` : ""}
           </p>
         ) : null}
         {upgrade ? (
@@ -433,6 +448,7 @@ function PaywallRoot({
             badgeVariant={badgeVariant}
             trigger={trigger}
             overagePercent={overagePercent}
+            perResource={perResource}
             onUpgrade={upgrade}
             onDismiss={dismissible ? handleDismiss : undefined}
             appearance={merged}
@@ -490,6 +506,7 @@ function PaywallCard({
   badgeVariant,
   trigger,
   overagePercent,
+  perResource = null,
   onUpgrade,
   onDismiss,
   appearance,
@@ -506,6 +523,8 @@ function PaywallCard({
   trigger: ReturnType<typeof usePaywallTrigger>;
   /** The allowance of the quota behind the wall, as a percentage of its limit. */
   overagePercent?: number | null;
+  /** Said beside the window when the meter is the fullest resource's, not a total. */
+  perResource?: string | null;
   onUpgrade?: (action?: PortalAction) => void;
   onDismiss?: () => void;
   appearance: KaitenAppearance;
@@ -564,9 +583,9 @@ function PaywallCard({
             reader cannot tell which, and the CTA is the only thing left to
             believe — which is wrong half the time.
           */}
-          {trigger.metered && trigger.usageWindow ? (
+          {trigger.metered && (trigger.usageWindow || perResource) ? (
             <p className="ktn-paywall-usage-window text-xs text-ktn-muted-foreground">
-              {trigger.usageWindow}
+              {[trigger.usageWindow, perResource].filter(Boolean).join(" · ")}
             </p>
           ) : null}
           {descriptionNode}

@@ -681,6 +681,13 @@ export interface KaitenLocalization {
     currentWindow: (start: string, end: string) => string;
     /** A counter with no reset period — it counts for all time. */
     lifetime: string;
+    /**
+     * Beside the meter of an entitlement that counts per resource (a workspace, a
+     * project): the figure shown is its fullest resource's counter, out of
+     * `count` resources, `atLimit` of which have reached the limit. Without it
+     * the figure reads as a total for the instance.
+     */
+    perResource: (count: number, atLimit: number) => string;
   };
   addOns: {
     title: string;

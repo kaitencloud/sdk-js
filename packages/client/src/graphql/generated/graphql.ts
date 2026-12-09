@@ -9,6 +9,13 @@ type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 export type Incremental<T> =
   | T
   | { [P in keyof T]?: P extends " $fragmentName" | "__typename" ? T[P] : never };
+/**
+ * What an entitlement's limit applies to: the instance as a whole (one counter per
+ * instance), or each resource the instance holds a counter for (one counter per
+ * resource, every one measured against the same limit).
+ */
+export type EntitlementLimitScope = "INSTANCE" | "RESOURCE";
+
 /** Entitlement type enumeration */
 export type EntitlementType = "BOOLEAN" | "CONFIG" | "NUMBER" | "NUMBER_AI_CREDIT";
 
@@ -78,6 +85,7 @@ export type LicensingSnapshotQuery = {
           saleUnitFactor: number | null;
           userFacing: boolean | null;
           displayOrder: number | null;
+          limitScope: EntitlementLimitScope | null;
           entitlementGroups: Array<{ id: string; name: string; slug: string }> | null;
         };
       }>;
@@ -169,6 +177,7 @@ export type LicensingCatalogQuery = {
           saleUnitFactor: number | null;
           userFacing: boolean | null;
           displayOrder: number | null;
+          limitScope: EntitlementLimitScope | null;
           entitlementGroups: Array<{ id: string; name: string; slug: string }> | null;
         };
       }>;
@@ -234,6 +243,7 @@ export const LicensingSnapshotDocument = new TypedDocumentString(`
           saleUnitFactor
           userFacing
           displayOrder
+          limitScope
           entitlementGroups {
             id
             name
@@ -343,6 +353,7 @@ export const LicensingCatalogDocument = new TypedDocumentString(`
           saleUnitFactor
           userFacing
           displayOrder
+          limitScope
           entitlementGroups {
             id
             name

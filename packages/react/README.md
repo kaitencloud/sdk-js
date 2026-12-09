@@ -850,6 +850,49 @@ for a line such as "(100,000 base) × 2 voucher = 200,000". `useEntitlementCheck
 them on the entitlement it holds, `check.entitlement.source` and `.provenance`. Under any
 other mode `provenance` is absent.
 
+### Entitlements that count per resource
+
+An entitlement whose `limitScope` is `RESOURCE` (Kaiten 26.12.0 or later) keeps one counter per
+resource of the instance, a workspace or a project, each measured against the entitlement's
+limit. Kaiten reads the entitlement's own usage as its **highest** counter, and so do
+`useEntitlementCheck`, `Gate`, `Show`, `usePaywallTrigger` and `Paywall` by default: once one
+resource is full, they refuse for every resource.
+
+To ask "can this workspace take one more?", give them the resource with `resourceKey`:
+
+```tsx
+<Gate entitlement="seats-per-workspace" resourceKey={`workspace:${workspace.id}`}>
+  {({ blocked, current, limit }) => (
+    <Button disabled={blocked} onClick={invite}>
+      Invite teammate ({current} / {limit})
+    </Button>
+  )}
+</Gate>;
+
+const check = useEntitlementCheck("seats-per-workspace", {
+  resourceKey: `workspace:${workspace.id}`,
+});
+```
+
+`current`, `remaining`, `percentage` and `allowed` are then that resource's counter against the
+entitlement's limit, and `check.resourceKey` names it. A resource nothing was reported for
+reads 0, so the check before creating its first object works. It costs one request per
+resource, under `mode="authenticated"` only: a customer session's portal has no per-resource
+read. Where the resource cannot be read (another mode, a client without
+`getInstanceEntitlementResourceUsage`, a failed read, an entitlement that counts per instance),
+the check falls back to the entitlement's own row and `error` says why: that row is the highest
+counter, so what it allows is allowed for every resource. While the resource is read, `Gate`
+stays open and `Show` renders `loading`, as they do while the snapshot loads.
+
+`useUsage(slug, { resourceKey })` reads the same counter, and `useReportUsage` reports on it with
+`input.resourceKey`. Its answer is the resource's new counter, which every check on that
+resource reads at once, with no request of its own. A report without a `resourceKey` on such an
+entitlement is refused (422 `ReportEntitlementUsageMetric.ResourceKeyRequired`).
+
+The entitlement's row (`useUsage(slug)`, `check.entitlement`) carries `resources: { count,
+atLimit }`, how many resources hold a counter and how many are at the limit, and the meters of
+`@kaitencloud/react-ui` say beside the figure that it is the fullest resource's.
+
 ### Rolling out gradually
 
 Every Kaiten hook throws outside `<KaitenProvider>` — deliberately, since

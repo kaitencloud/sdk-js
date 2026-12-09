@@ -34,6 +34,7 @@ import {
 } from "../shared/subscription-state.ts";
 import { KaitenBranding } from "../shared/kaiten-branding.tsx";
 import { ProgressBar } from "../shared/progress-bar.tsx";
+import { resourceNote } from "../shared/resource-note.ts";
 import { SectionError } from "../shared/section-error.tsx";
 import { isUnlimited } from "../shared/unlimited.tsx";
 import { PendingPayment } from "../shared/pending-payment.tsx";
@@ -316,6 +317,9 @@ export function BillingSummary({
               {reading.unavailable
                 ? localization.includedFeatures.unavailable
                 : `${reading.used.toLocaleString()} / ${(reading.limit ?? 0).toLocaleString()}`}
+              {resourceNote(entitlement, localization)
+                ? ` (${resourceNote(entitlement, localization)})`
+                : ""}
             </li>
           ))}
         </ul>
@@ -467,6 +471,8 @@ export function BillingSummary({
               {meters.map(({ entitlement, reading }) => {
                 const { used, unavailable } = reading;
                 const limit = reading.limit ?? 0;
+                // Counted per resource: the figure is the fullest resource's, not a total.
+                const perResource = resourceNote(entitlement, localization);
 
                 return (
                   <li key={entitlement.slug} className="ktn-own flex flex-col gap-2">
@@ -501,9 +507,18 @@ export function BillingSummary({
                         value={used}
                         max={reading.limit ?? -1}
                         overagePercent={reading.overagePercent}
-                        aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}`}
+                        aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                       />
                     )}
+                    {perResource ? (
+                      <p
+                        data-slot="billing-summary-resources"
+                        aria-hidden="true"
+                        className="ktn-own text-xs text-ktn-muted-foreground"
+                      >
+                        {perResource}
+                      </p>
+                    ) : null}
                   </li>
                 );
               })}

@@ -3,6 +3,7 @@
 
 import { getMaximumAllowedUsage, UNLIMITED_THRESHOLD } from "../domain/entitlement-usage.ts";
 import type {
+  EntitlementLimitScope,
   EntitlementPresentation,
   EntitlementType,
   EntitlementValue,
@@ -137,6 +138,13 @@ function rowPresentation(row: LicenseEntitlementRow): EntitlementPresentation & 
   };
 }
 
+// What the grant's limit applies to, from the definition when the read carried
+// it (GraphQL, Kaiten 26.12.0 or later). Left out, not guessed, otherwise.
+function rowLimitScope(row: LicenseEntitlementRow): { limitScope?: EntitlementLimitScope } {
+  const limitScope = row.entitlement?.limitScope;
+  return limitScope ? { limitScope } : {};
+}
+
 // The unlimited flag is server-computed on the GraphQL read path. REST rows
 // don't carry it, so fall back to the same exact-sentinel check the reporter
 // enforces (only `-1` disables the cap — any other value, negative or not, is
@@ -202,6 +210,7 @@ export function planFromLicense(
       category: groupCategory(rowGroups(entitlement)),
       tags: groupTags(rowGroups(entitlement)),
       ...rowPresentation(entitlement),
+      ...rowLimitScope(entitlement),
     }))
     .sort(byDisplayOrder);
 
@@ -339,6 +348,7 @@ export function normalizeResolvedEntitlements(
       category: definition ? groupCategory(rowGroups(definition)) : null,
       tags: definition ? groupTags(rowGroups(definition)) : null,
       ...(definition ? rowPresentation(definition) : {}),
+      ...(definition ? rowLimitScope(definition) : {}),
       ...rowLayers(usage),
       limitValue: limit,
       currentValue,

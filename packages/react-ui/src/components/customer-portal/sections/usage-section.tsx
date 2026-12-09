@@ -21,6 +21,7 @@ import { Badge } from "../../ui/badge.tsx";
 import { Skeleton } from "../../ui/skeleton.tsx";
 import { KaitenBranding } from "../../shared/kaiten-branding.tsx";
 import { ProgressBar } from "../../shared/progress-bar.tsx";
+import { resourceNote } from "../../shared/resource-note.ts";
 import { SectionError } from "../../shared/section-error.tsx";
 import { isUnlimited } from "../../shared/unlimited.tsx";
 import { getUsageBadge } from "../../shared/usage-badge.ts";
@@ -102,7 +103,10 @@ function UsageMetersImpl({ appearance, unstyled = false }: UsageMetersProps) {
                 {reading.unavailable
                   ? localization.billingSummary.usageUnavailable
                   : `${reading.used} / ${entitlement.limitValue.type === "number" ? entitlement.limitValue.value : 0}`}
-                {window ? ` (${window})` : ""}{" "}
+                {window ? ` (${window})` : ""}
+                {resourceNote(entitlement, localization)
+                  ? ` (${resourceNote(entitlement, localization)})`
+                  : ""}{" "}
                 <ProvenanceNote
                   unstyled
                   name={entitlement.name}
@@ -138,6 +142,8 @@ function UsageMetersImpl({ appearance, unstyled = false }: UsageMetersProps) {
             reading.state === "watch" ? "healthy" : (reading.state ?? "unbounded"),
           );
           const windowLabel = usageWindowLabel(entitlement, localization);
+          // Counted per resource: the figure is the fullest resource's, not a total.
+          const perResource = resourceNote(entitlement, localization);
 
           return (
             <div key={entitlement.slug} className="rounded-ktn-lg border border-ktn-border p-4">
@@ -173,6 +179,14 @@ function UsageMetersImpl({ appearance, unstyled = false }: UsageMetersProps) {
                   */}
                   {windowLabel ? (
                     <p className="text-xs text-ktn-muted-foreground">{windowLabel}</p>
+                  ) : null}
+                  {perResource ? (
+                    <p
+                      data-slot="usage-meters-resources"
+                      className="ktn-own text-xs text-ktn-muted-foreground"
+                    >
+                      {perResource}
+                    </p>
                   ) : null}
                   {/* Where the limit comes from, when add-ons or a voucher moved it. */}
                   <ProvenanceNote

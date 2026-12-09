@@ -162,6 +162,13 @@ function mapPortalEntitlement(raw: Api.PortalEntitlement): ResolvedEntitlement {
     ...(raw.resources
       ? { resources: { count: raw.resources.count, atLimit: raw.resources.atLimit } }
       : {}),
+    // Kaiten 26.12.0 sends `resources` on every entitlement, null but on one that
+    // counts per resource; an older portal leaves it out, which says nothing.
+    ...(raw.resources
+      ? { limitScope: "RESOURCE" }
+      : raw.resources === null && numeric
+        ? { limitScope: "INSTANCE" }
+        : {}),
     status: entitlementStatus(limitValue, currentValue, maximumAllowedUsage),
     // Keep the 1.0 closed union, and expose the actual layer separately without inventing one.
     source: raw.source === "addon" ? "addon" : "license",

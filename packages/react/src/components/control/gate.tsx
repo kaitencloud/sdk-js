@@ -71,6 +71,15 @@ export interface GateProps {
   entitlement: string;
   /** Minimum remaining units the action needs — gate a bulk import on `min`. */
   min?: number;
+  /**
+   * The resource the action adds to, on an entitlement that counts per resource
+   * (`limitScope: "RESOURCE"`), such as the workspace a seat is added to: the
+   * gate then reads that resource's counter. Without it, it reads the
+   * entitlement's highest counter and blocks every resource once one is full.
+   * Authenticated mode only; elsewhere the gate keeps the highest counter and
+   * says why on `state.error`. See `EntitlementCheckOptions.resourceKey`.
+   */
+  resourceKey?: string;
   /** Fraction of the quota at which `warning` turns true. Defaults to `0.8`. */
   threshold?: number;
   /**
@@ -87,8 +96,8 @@ export interface GateProps {
   children: (state: GateState) => React.ReactNode;
 }
 
-function ActiveGate({ entitlement, min, threshold, onError, children }: GateProps) {
-  const trigger = usePaywallTrigger(entitlement, { threshold, min, onError });
+function ActiveGate({ entitlement, min, resourceKey, threshold, onError, children }: GateProps) {
+  const trigger = usePaywallTrigger(entitlement, { threshold, min, resourceKey, onError });
   const granted = useEntitlements().data?.find((candidate) => candidate.slug === entitlement);
 
   const state = React.useMemo<GateState>(() => {
