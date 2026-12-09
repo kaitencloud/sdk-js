@@ -119,6 +119,7 @@ export type {
   EntitlementGroupRef,
   EntitlementGroupUsageItem,
   EntitlementPresentation,
+  EntitlementResourcesSummary,
   EntitlementType,
   EntitlementUsage,
   EntitlementValue,

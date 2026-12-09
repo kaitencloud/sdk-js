@@ -1,0 +1,415 @@
+// Copyright 2026 KAITEN INC
+// SPDX-License-Identifier: Apache-2.0
+
+import { readFileSync } from "node:fs";
+
+import { describe, expect, test, vi } from "vite-plus/test";
+
+import { KaitenClient, KaitenError, normalizeResolvedEntitlements } from "../src/index.ts";
+import type { EntitlementUsage } from "../src/index.ts";
+import { mapPortal } from "../src/client/session-mapping.ts";
+import type * as Api from "../src/core/generated/types.gen.ts";
+import { assertGraphqlResponseConforms } from "./support/graphql-conformance.ts";
+
+// Per-resource entitlements: one counter per resource of an instance, each
+// measured against the entitlement's limit. The report and the reads go to the
+// resource's routes; the snapshot carries how many resources there are.
+
+type FetchMock = ReturnType<
+  typeof vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>
+>;
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": status < 400 ? "application/json" : "application/problem+json",
+    },
+  });
+
+/** A recording fetch that answers every request with `reply(request)`. */
+function server(reply: (request: Request, text: string) => Response | Promise<Response>) {
+  const requests: { request: Request; text: string }[] = [];
+  const fetch: FetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const text = await request.clone().text();
+    requests.push({ request, text });
+    return reply(request, text);
+  });
+  const client = new KaitenClient({
+    apiUrl: "https://api.test",
+    authScheme: "none",
+    fetch,
+    timeoutMs: 0,
+  });
+  return { client, fetch, requests };
+}
+
+const RESOURCE_USAGE = {
+  entitlementId: "ent-seats",
+  entitlementSlug: "workspace-seats",
+  licenseId: "lic-1",
+  licenseSlug: "pro",
+  source: "license",
+  resourceKey: "ws:42",
+  value: { type: "number", value: 7 },
+  limit: { type: "number", value: 10 },
+};
+
+const pathOf = (request: Request) => decodeURIComponent(new URL(request.url).pathname);
+
+describe("reportUsage with a resourceKey", () => {
+  test("reports on the resource's counter, with the key in the path and never in the body", async () => {
+    const { client, requests } = server(() => json({ ...RESOURCE_USAGE, transactionId: "evt-1" }));
+
+    const result = await client.reportUsage("acme-prod", "workspace-seats", {
+      value: { type: "number", value: 1 },
+      behavior: "append",
+      resourceKey: "ws:42",
+      transactionId: "evt-1",
+    });
+
+    expect(requests).toHaveLength(1);
+    const [{ request, text }] = requests;
+    expect(request.method).toBe("POST");
+    expect(pathOf(request)).toBe(
+      "/instances/acme-prod/entitlements/workspace-seats/resources/ws:42/usage",
+    );
+    expect(request.headers.get("Idempotency-Key")).toBe("evt-1");
+    expect(JSON.parse(text)).toEqual({ value: { type: "number", value: 1 }, behavior: "append" });
+    expect(result).toMatchObject({ resourceKey: "ws:42", value: { type: "number", value: 7 } });
+  });
+
+  test("without one, reports on the entitlement's own counter as before", async () => {
+    const { client, requests } = server(() => json({ ...RESOURCE_USAGE, resourceKey: undefined }));
+
+    await client.reportUsage("acme-prod", "tokens", {
+      value: { type: "number", value: 1 },
+      behavior: "append",
+    });
+
+    expect(pathOf(requests[0]!.request)).toBe("/instances/acme-prod/entitlements/tokens/usage");
+  });
+
+  test.each(["", ".", "..", "ws/42", "ws 42", "é", "a".repeat(129)])(
+    "refuses %j before any request, with the API's problem",
+    async (resourceKey) => {
+      const { client, requests } = server(() => json(RESOURCE_USAGE));
+
+      const refusal = await client
+        .reportUsage("acme-prod", "workspace-seats", {
+          value: { type: "number", value: 1 },
+          behavior: "append",
+          resourceKey,
+        })
+        .catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(KaitenError);
+      expect(refusal).toMatchObject({
+        status: 422,
+        code: "ReportEntitlementUsageMetric.InvalidResourceKey",
+      });
+      expect(requests).toHaveLength(0);
+    },
+  );
+
+  test("refuses a key that is not a string as a programming error", async () => {
+    const { client, requests } = server(() => json(RESOURCE_USAGE));
+
+    await expect(
+      client.reportUsage("acme-prod", "workspace-seats", {
+        value: { type: "number", value: 1 },
+        behavior: "append",
+        resourceKey: 42 as unknown as string,
+      }),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(requests).toHaveLength(0);
+  });
+
+  test("a refusal of the API keeps its code", async () => {
+    const { client } = server(() =>
+      json(
+        {
+          title: "Unprocessable Entity",
+          status: 422,
+          code: "ReportEntitlementUsageMetric.ResourceLimitReached",
+        },
+        422,
+      ),
+    );
+
+    await expect(
+      client.reportUsage("acme-prod", "workspace-seats", {
+        value: { type: "number", value: 1 },
+        behavior: "append",
+        resourceKey: "ws-10001",
+      }),
+    ).rejects.toMatchObject({ code: "ReportEntitlementUsageMetric.ResourceLimitReached" });
+  });
+});
+
+describe("reading the resources", () => {
+  test("getResource reads one resource's counter", async () => {
+    const { client, requests } = server(() => json(RESOURCE_USAGE));
+
+    const usage = await client.usage.getResource("acme-prod", "workspace-seats", "ws:42");
+
+    expect(requests[0]!.request.method).toBe("GET");
+    expect(pathOf(requests[0]!.request)).toBe(
+      "/instances/acme-prod/entitlements/workspace-seats/resources/ws:42/usage",
+    );
+    expect(usage).toMatchObject({ resourceKey: "ws:42", value: { type: "number", value: 7 } });
+  });
+
+  test("getResource refuses `..`, which the URL would resolve onto the entitlement's own usage", async () => {
+    const { client, requests } = server(() => json(RESOURCE_USAGE));
+
+    await expect(
+      client.usage.getResource("acme-prod", "workspace-seats", ".."),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "GetEntitlementResourceUsage.InvalidResourceKey",
+    });
+    expect(requests).toHaveLength(0);
+  });
+
+  test("listResources reads a page, with its cursor and size", async () => {
+    const page = {
+      items: [{ resourceKey: "ws:42", value: { type: "number", value: 7 } }],
+      hasMore: true,
+      nextCursor: "c2",
+    };
+    const { client, requests } = server(() => json(page));
+
+    const result = await client.usage.listResources("acme-prod", "workspace-seats", {
+      cursor: "c1",
+      limit: 20,
+    });
+
+    const url = new URL(requests[0]!.request.url);
+    expect(url.pathname).toBe("/instances/acme-prod/entitlements/workspace-seats/resources");
+    expect(url.searchParams.get("cursor")).toBe("c1");
+    expect(url.searchParams.get("limit")).toBe("20");
+    expect(result).toEqual(page);
+  });
+});
+
+const GRANT = {
+  entitlementSlug: "workspace-seats",
+  entitlementName: "Seats per workspace",
+  entitlementType: "NUMBER",
+  licenseId: "lic-1",
+  licenseSlug: "pro",
+  value: { type: "number", value: 10 },
+  unlimited: false,
+  limitCapExceededOveragePercent: 0,
+  entitlement: {
+    id: "ent-seats",
+    name: "Seats per workspace",
+    slug: "workspace-seats",
+    description: null,
+    type: "NUMBER",
+    icon: null,
+    unitSingular: "seat",
+    unitPlural: "seats",
+    saleUnitSingular: null,
+    saleUnitPlural: null,
+    saleUnitFactor: null,
+    userFacing: true,
+    displayOrder: 10,
+    entitlementGroups: [],
+  },
+};
+
+function snapshotData(resources: unknown) {
+  const usage: Record<string, unknown> = {
+    entitlementId: "ent-seats",
+    entitlementSlug: "workspace-seats",
+    licenseId: "lic-1",
+    licenseSlug: "pro",
+    value: { type: "number", value: 10 },
+    limit: { type: "number", value: 10 },
+    limitCapExceededOveragePercent: 0,
+    source: "license",
+    provenance: null,
+    currentPeriodStart: null,
+    currentPeriodEnd: null,
+  };
+  if (resources !== undefined) usage.resources = resources;
+  return {
+    licenses: {
+      items: [
+        {
+          id: "lic-1",
+          name: "Pro",
+          slug: "pro",
+          description: null,
+          type: "PAID",
+          version: "1",
+          versionName: null,
+          isDefault: true,
+          lifecycleState: "PUBLISHED",
+          family: { id: "fam-1" },
+          entitlements: [GRANT],
+        },
+      ],
+      hasMore: false,
+      nextCursor: null,
+    },
+    customer: {
+      id: "cust-uuid",
+      slug: "acme",
+      name: "Acme",
+      externalCustomerId: null,
+      createdBy: { id: "u1", name: "u" },
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedBy: { id: "u1", name: "u" },
+      updatedAt: "2026-01-01T00:00:00Z",
+      instances: [
+        {
+          id: "inst-1",
+          slug: "acme-prod",
+          name: "Acme prod",
+          description: null,
+          customerId: "cust-uuid",
+          customerSlug: "acme",
+          licenseId: "lic-1",
+          licenseSlug: "pro",
+          deploymentZoneId: null,
+          startLicenseDate: "2026-01-01T00:00:00Z",
+          endLicenseDate: "2027-01-01T00:00:00Z",
+          metadata: {},
+          createdBy: { id: "u1", name: "u" },
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedBy: { id: "u1", name: "u" },
+          updatedAt: "2026-01-01T00:00:00Z",
+          entitlementUsage: [usage],
+        },
+      ],
+    },
+  };
+}
+
+/** A GraphQL server; `knowsResources: false` is a Kaiten that predates per-resource entitlements. */
+function graphqlServer({ knowsResources }: { knowsResources: boolean }, resources: unknown) {
+  return server((request, text) => {
+    expect(new URL(request.url).pathname).toBe("/graphql");
+    const { query } = JSON.parse(text) as { query: string };
+    if (/\bresources\b/.test(query) && !knowsResources) {
+      // What gqlgen answers for a field its schema does not have.
+      return json({
+        errors: [{ message: 'Cannot query field "resources" on type "EntitlementUsage".' }],
+      });
+    }
+    const data = snapshotData(knowsResources ? resources : undefined);
+    assertGraphqlResponseConforms(data);
+    return json({ data });
+  });
+}
+
+describe("the snapshot's summary of the resources", () => {
+  test("a GraphQL usage row carries how many resources there are and how many are at the limit", async () => {
+    const { client, requests } = graphqlServer({ knowsResources: true }, { count: 3, atLimit: 1 });
+
+    const snapshot = await client.getLicensingSnapshot("acme", "acme-prod");
+
+    expect(requests).toHaveLength(1);
+    expect(snapshot.entitlements[0]).toMatchObject({
+      slug: "workspace-seats",
+      resources: { count: 3, atLimit: 1 },
+    });
+  });
+
+  test("an entitlement that counts per instance has none", async () => {
+    const { client } = graphqlServer({ knowsResources: true }, null);
+
+    const snapshot = await client.getLicensingSnapshot("acme", "acme-prod");
+
+    expect(snapshot.entitlements[0]).not.toHaveProperty("resources");
+  });
+
+  test("an older Kaiten is asked again without the selection, once per client, and stays on GraphQL", async () => {
+    const degraded = vi.fn();
+    const { fetch, requests } = graphqlServer({ knowsResources: false }, undefined);
+    const client = new KaitenClient({
+      apiUrl: "https://api.test",
+      authScheme: "none",
+      fetch,
+      timeoutMs: 0,
+      onDegraded: degraded,
+    });
+
+    const first = await client.getLicensingSnapshot("acme", "acme-prod");
+    expect(requests).toHaveLength(2);
+    expect(first.entitlements[0]).toMatchObject({ slug: "workspace-seats" });
+    expect(first.entitlements[0]).not.toHaveProperty("resources");
+    expect(JSON.parse(requests[1]!.text).query).not.toMatch(/\bresources\b/);
+
+    await client.getLicensingSnapshot("acme", "acme-prod");
+    expect(requests).toHaveLength(3);
+    expect(JSON.parse(requests[2]!.text).query).not.toMatch(/\bresources\b/);
+    expect(requests.every(({ request }) => new URL(request.url).pathname === "/graphql")).toBe(
+      true,
+    );
+    expect(degraded).not.toHaveBeenCalled();
+  });
+
+  test("a REST usage row carries it the same way", () => {
+    const usage: EntitlementUsage = {
+      entitlementId: "ent-seats",
+      entitlementSlug: "workspace-seats",
+      licenseId: "lic-1",
+      licenseSlug: "pro",
+      value: { type: "number", value: 10 },
+      limit: { type: "number", value: 10 },
+      resources: { count: 3, atLimit: 1 },
+    };
+
+    const [entitlement] = normalizeResolvedEntitlements([GRANT] as never, [usage]);
+
+    expect(entitlement).toMatchObject({ resources: { count: 3, atLimit: 1 } });
+  });
+
+  test("a customer session's portal carries it the same way", () => {
+    const fixtures = JSON.parse(
+      readFileSync(new URL("./fixtures/session.initech.json", import.meta.url), "utf8"),
+    ) as { portal: Api.SessionPortal };
+    const portal = structuredClone(fixtures.portal);
+    portal.entitlements[0]!.resources = { count: 3, atLimit: 1 };
+
+    const mapped = mapPortal(portal);
+
+    expect(mapped.entitlements[0]).toMatchObject({ resources: { count: 3, atLimit: 1 } });
+    expect(mapped.entitlements[1]).not.toHaveProperty("resources");
+  });
+});
+
+describe("the testing double", () => {
+  test("moves a resource's counter, and reads the entitlement as the highest of them", async () => {
+    const { createMockKaitenClient } = await import("../src/testing/index.ts");
+    const client = createMockKaitenClient();
+
+    await client.reportUsage("acme-production", "seats", {
+      value: { type: "number", value: 25 },
+      behavior: "set",
+      resourceKey: "ws-a",
+    });
+    const answer = await client.reportUsage("acme-production", "seats", {
+      value: { type: "number", value: 3 },
+      behavior: "append",
+      resourceKey: "ws-b",
+    });
+
+    expect(answer).toMatchObject({ resourceKey: "ws-b", value: { type: "number", value: 3 } });
+    expect(client.snapshot.entitlements.find((each) => each.slug === "seats")).toMatchObject({
+      currentValue: { type: "number", value: 25 },
+      resources: { count: 2, atLimit: 1 },
+    });
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-b"),
+    ).resolves.toMatchObject({ resourceKey: "ws-b", value: { type: "number", value: 3 } });
+    await expect(
+      client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-new"),
+    ).resolves.toMatchObject({ value: { type: "number", value: 0 } });
+  });
+});
