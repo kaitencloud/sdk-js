@@ -339,9 +339,11 @@ const SCENARIOS = [
     // bytes over the measure: it rises to a margin of about 300 bytes again.
     // Measured at 52 859 bytes, up from 52 329: per-resource usage, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 53 220 bytes, up from 53 156: the client keeps the messages of a GraphQL
+    // document the API refuses. The budget rises by 100.
     name: "react-ui · Paywall + KaitenProvider + KaitenStyleRoot",
     code: `import { Paywall, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(Paywall, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 53_200,
+    budgetGzip: 53_300,
   },
   {
     // What a host that offers a checkout ships: the flow, the hooks it is made of, and the words

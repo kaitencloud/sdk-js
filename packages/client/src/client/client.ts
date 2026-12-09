@@ -751,8 +751,10 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   // Executes a GraphQL query against the API's /graphql endpoint through the
-  // same transport (auth headers, retry, timeout). GraphQL returns HTTP 200 with
-  // an `errors` array on failure, so the envelope is checked here.
+  // same transport (auth headers, retry, timeout). A document the API cannot
+  // parse or validate is refused with a 422, which the transport throws as a
+  // KaitenError whose message is the GraphQL errors' messages; one that fails
+  // while it runs comes back as a 200 with an `errors` array, checked here.
   private async graphqlRequest<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
     const envelope = await this.transport.post<GraphQLEnvelope<T>>(
       "/graphql",
@@ -811,10 +813,11 @@ export class KaitenClient implements KaitenClientLike {
   /**
    * Every license, following the cursor from the page the caller already has.
    *
-   * `Query.licenses` is a cursor-paginated `LicensePage` and the documents ask
-   * for the server's maximum page size (200), so one page is the whole catalog
-   * for every organization that exists today. It was also the whole of what this
-   * client read: `hasMore` was selected only to REPORT a truncation as a
+   * `Query.licenses` is a cursor-paginated `LicensePage`, and the documents ask
+   * for 25 licenses a page: the most that keeps them under the API's complexity
+   * limit (see `LICENSING_SNAPSHOT_QUERY`). An organization with more licenses
+   * is read in several pages. One page was once the whole of what this client
+   * read: `hasMore` was selected only to REPORT a truncation as a
    * degradation, which left a host past the boundary with a pricing table
    * missing plans and a `licensesBySlug` that could not resolve the license an
    * instance points at — a state that reads as "no entitlements" rather than as

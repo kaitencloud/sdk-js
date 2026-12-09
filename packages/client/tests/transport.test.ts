@@ -220,6 +220,45 @@ describe("KaitenTransport error mapping", () => {
     });
   });
 
+  test("keeps the messages of a GraphQL document the API refuses", async () => {
+    // gqlgen refuses a document it cannot validate with a 422 and the GraphQL
+    // envelope, which has no problem fields.
+    const fetchMock = vi.fn(async () =>
+      json(
+        {
+          errors: [
+            {
+              message: 'Cannot query field "nope" on type "Query".',
+              locations: [{ line: 1, column: 3 }],
+              extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+            },
+            { message: 'Unknown argument "x" on field "Query.licenses".' },
+          ],
+          data: null,
+        },
+        422,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new KaitenClient({
+      apiUrl: "https://api.test",
+      authScheme: "none",
+      fetch: fetchMock,
+      timeoutMs: 0,
+    });
+
+    // Any route goes through the same mapping; the body is what is under test.
+    const error = await client.getCustomer("acme").catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(KaitenError);
+    expect(error).toMatchObject({
+      status: 422,
+      message:
+        'Cannot query field "nope" on type "Query".; Unknown argument "x" on field "Query.licenses".',
+    });
+  });
+
   test("falls back to a generic error for non-conforming error bodies", async () => {
     const fetchMock = vi.fn(async () => json({ unexpected: "shape" }, 400));
     vi.stubGlobal("fetch", fetchMock);
