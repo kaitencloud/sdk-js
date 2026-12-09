@@ -40,6 +40,18 @@ export function resolveFetchImplementation(fetchImpl?: KaitenFetch): KaitenFetch
   throw new Error("KaitenClient requires a fetch implementation in this runtime.");
 }
 
+/** The messages of a GraphQL `errors` array, joined, or `undefined` for anything else. */
+function graphqlErrorMessages(errors: unknown): string | undefined {
+  if (!Array.isArray(errors) || errors.length === 0) return undefined;
+  const messages: string[] = [];
+  for (const error of errors) {
+    const message = (error as { message?: unknown } | null)?.message;
+    if (typeof message !== "string") return undefined;
+    messages.push(message);
+  }
+  return messages.join("; ");
+}
+
 export function toKaitenApiError(error: unknown, responseStatus?: number): KaitenApiError {
   if (error && typeof error === "object") {
     const candidate = error as Record<string, unknown>;
@@ -54,6 +66,15 @@ export function toKaitenApiError(error: unknown, responseStatus?: number): Kaite
         status: responseStatus ?? 400,
         detail: typeof candidate.errorDetails === "string" ? candidate.errorDetails : undefined,
       };
+    }
+
+    // The GraphQL endpoint refuses a document it cannot parse or validate, such
+    // as one asking for a field its schema does not have, with a 422 and the
+    // GraphQL envelope: `{ errors: [{ message, ... }], data: null }`. It has no
+    // problem fields, and its messages are what tells one refusal from another.
+    const messages = graphqlErrorMessages(candidate.errors);
+    if (messages !== undefined) {
+      return { title: messages, status: responseStatus ?? 400 };
     }
   }
 

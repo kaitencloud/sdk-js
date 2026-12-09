@@ -47,6 +47,23 @@ describe("the shipped GraphQL operations", () => {
   // they were dropped for so long that the SDK grew a flag to describe the gap.
   // Pinned by name: dropping them again is a silent regression to "every meter
   // is UNKNOWN", which no other test would notice.
+  // The other failure with no symptom. Kaiten refuses, whole, a GraphQL document
+  // whose complexity is above 400,000 (`complexityLimit` in its GraphQL
+  // handler), and a license costs a lot as a row: its entitlements and their
+  // entitlement groups multiply under it. At a page of 200 licenses the snapshot
+  // costs 1,758,813 and is refused on every Kaiten release; at 25, 251,363.
+  // Kaiten's own tests price these two documents at a page of 25.
+  test.each(OPERATIONS)(
+    "%s asks for a page of licenses the complexity limit admits",
+    (_, document) => {
+      const pages = [...document.matchAll(/licenses\(limit: (\d+)/g)].map((match) =>
+        Number(match[1]),
+      );
+
+      expect(pages).toEqual([25]);
+    },
+  );
+
   test("LicensingSnapshot selects the entitlement usage window", () => {
     const source = LICENSING_SNAPSHOT_QUERY.toString();
     for (const field of ["limit", "currentPeriodStart", "currentPeriodEnd"]) {

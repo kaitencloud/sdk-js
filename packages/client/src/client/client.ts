@@ -274,6 +274,21 @@ const LIST_PAGE_SIZE = 200;
  */
 const MAX_LIST_PAGES = 100;
 
+/**
+ * Licenses per page of the GraphQL documents, as `documents.ts` spells them: the
+ * most that keeps them under the API's complexity limit.
+ */
+const GRAPHQL_LICENSE_PAGE_SIZE = 25;
+
+/**
+ * Hard stop on how many license pages the GraphQL path follows: as many
+ * licenses as `MAX_LIST_PAGES` pages of the REST walk read, so that neither path
+ * gives up on an organization the other one reads whole.
+ */
+const MAX_GRAPHQL_LICENSE_PAGES = Math.ceil(
+  (MAX_LIST_PAGES * LIST_PAGE_SIZE) / GRAPHQL_LICENSE_PAGE_SIZE,
+);
+
 const listQuery = (cursor?: string) =>
   cursor ? { cursor, limit: LIST_PAGE_SIZE } : { limit: LIST_PAGE_SIZE };
 
@@ -751,8 +766,11 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   // Executes a GraphQL query against the API's /graphql endpoint through the
-  // same transport (auth headers, retry, timeout). GraphQL returns HTTP 200 with
-  // an `errors` array on failure, so the envelope is checked here.
+  // same transport (auth headers, retry, timeout). A document the API cannot
+  // parse or validate is refused with a 422, which the transport throws as a
+  // KaitenError whose message is the GraphQL errors' messages; one refused for
+  // its complexity, or that fails while it runs, comes back as a 200 with an
+  // `errors` array, checked here.
   private async graphqlRequest<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
     const envelope = await this.transport.post<GraphQLEnvelope<T>>(
       "/graphql",
@@ -811,10 +829,11 @@ export class KaitenClient implements KaitenClientLike {
   /**
    * Every license, following the cursor from the page the caller already has.
    *
-   * `Query.licenses` is a cursor-paginated `LicensePage` and the documents ask
-   * for the server's maximum page size (200), so one page is the whole catalog
-   * for every organization that exists today. It was also the whole of what this
-   * client read: `hasMore` was selected only to REPORT a truncation as a
+   * `Query.licenses` is a cursor-paginated `LicensePage`, and the documents ask
+   * for 25 licenses a page: the most that keeps them under the API's complexity
+   * limit (see `LICENSING_SNAPSHOT_QUERY`). An organization with more licenses
+   * is read in several pages. One page was once the whole of what this client
+   * read: `hasMore` was selected only to REPORT a truncation as a
    * degradation, which left a host past the boundary with a pricing table
    * missing plans and a `licensesBySlug` that could not resolve the license an
    * instance points at — a state that reads as "no entitlements" rather than as
@@ -839,7 +858,7 @@ export class KaitenClient implements KaitenClientLike {
     const items = [...first.items];
     let page = first;
 
-    for (let index = 1; index < MAX_LIST_PAGES; index += 1) {
+    for (let index = 1; index < MAX_GRAPHQL_LICENSE_PAGES; index += 1) {
       if (!page.hasMore || !page.nextCursor) return items;
       const cursor: string = page.nextCursor;
 
@@ -858,8 +877,10 @@ export class KaitenClient implements KaitenClientLike {
       page = next.licenses;
     }
 
+    // The page read last may be the last one.
+    if (!page.hasMore || !page.nextCursor) return items;
     throw new Error(
-      `${operation}: stopped after ${MAX_LIST_PAGES} pages (${items.length} licenses) with more ` +
+      `${operation}: stopped after ${MAX_GRAPHQL_LICENSE_PAGES} pages (${items.length} licenses) with more ` +
         `to read. Returning a partial catalog here would be indistinguishable from a complete one.`,
     );
   }

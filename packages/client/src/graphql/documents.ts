@@ -42,16 +42,21 @@ import { graphql } from "./generated/gql.ts";
  * asked again without that selection, and the client remembers it
  * (`KaitenClient`'s `snapshotQuery`).
  *
- * `licenses` is cursor-paginated (`LicensePage`), so the page size is pinned to
- * the server's `MaxLimit` (200 — see internal/shared/pagination) and both
- * `hasMore` and `nextCursor` are selected. This document only ever reads page
+ * `licenses` is cursor-paginated (`LicensePage`), and both `hasMore` and
+ * `nextCursor` are selected. The page is 25 licenses, not the server's maximum
+ * of 200: Kaiten's GraphQL endpoint refuses, whole, a document whose complexity
+ * is above 400,000. A license is a dear row: its entitlements (50 at most) and
+ * their entitlement groups (50 at most) multiply under it, so one scalar added
+ * under `entitlementGroups` costs 62,500 at this page, and one under
+ * `entitlements` 1,250. This document costs 251,363 at 25 (243,863 without
+ * `resources`), and 1,758,813 at 200, which every Kaiten release refuses. This document only ever reads page
  * one: the customer and its instances ride along with it, and re-asking for
  * them on every extra page would multiply the round trip this query exists to
- * collapse. `LICENSING_LICENSES_PAGE_QUERY` below reads the rest.
+ * collapse. `LICENSING_CATALOG_QUERY` below reads the rest.
  */
 export const LICENSING_SNAPSHOT_QUERY = graphql(`
   query LicensingSnapshot($customerId: UUID, $customerSlug: String) {
-    licenses(limit: 200) {
+    licenses(limit: 25) {
       items {
         id
         name
@@ -171,7 +176,7 @@ export const LICENSING_SNAPSHOT_QUERY = graphql(`
  */
 export const LICENSING_CATALOG_QUERY = graphql(`
   query LicensingCatalog($cursor: String) {
-    licenses(limit: 200, cursor: $cursor) {
+    licenses(limit: 25, cursor: $cursor) {
       items {
         id
         name

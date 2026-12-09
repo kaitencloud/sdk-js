@@ -296,10 +296,22 @@ function graphqlServer({ knowsResources }: { knowsResources: boolean }, resource
     expect(new URL(request.url).pathname).toBe("/graphql");
     const { query } = JSON.parse(text) as { query: string };
     if (/\bresources\b/.test(query) && !knowsResources) {
-      // What gqlgen answers for a field its schema does not have.
-      return json({
-        errors: [{ message: 'Cannot query field "resources" on type "EntitlementUsage".' }],
-      });
+      // What Kaiten 26.11.4 answers this document, byte for byte: gqlgen refuses
+      // a field its schema does not have before running anything, with a 422.
+      return new Response(
+        JSON.stringify({
+          errors: [
+            {
+              message:
+                'Cannot query field "resources" on type "EntitlementUsage". Did you mean "source"?',
+              locations: [{ line: 101, column: 11 }],
+              extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+            },
+          ],
+          data: null,
+        }),
+        { status: 422, headers: { "Content-Type": "application/json" } },
+      );
     }
     const data = snapshotData(knowsResources ? resources : undefined);
     assertGraphqlResponseConforms(data);
