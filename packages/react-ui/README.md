@@ -30,7 +30,9 @@ The components that read billing need it: `PricingTable` with a catalogue read b
 publishable key, `AnonymousCheckoutFlow`, `CheckoutFlow`, `CheckoutSummary`, and the billing
 sections of `CustomerPortal` under a customer session (`InvoiceList`, `VoucherEntry`,
 `PaymentMethodCard`). A component that draws a catalogue the host holds, or the licensing
-snapshot of `mode="authenticated"`, asks no more of the server than before. The provider's
+snapshot of `mode="authenticated"`, asks no more of the server than before.
+`AnonymousCheckoutFlow` draws a checkout Kaiten is completing by itself only with Kaiten 26.12.0
+or later, the first release that serves the session's `paymentMethodSaved`. The provider's
 modes and what each asks of the server are in the
 [core's README](../react/README.md#kaiten-version).
 

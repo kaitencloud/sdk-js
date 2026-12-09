@@ -184,7 +184,7 @@ the rest of the blessed path:
   a start spends a Turnstile token, a `previewQuote` too, and a page that comes back without the
   session's token is `lost` and never starts another checkout, which would create a second
   customer. Nor does one that Kaiten completes by itself, its payment method saved, after the
-  confirm was refused (`completing`, with a Kaiten that serves the session's `paymentMethodSaved`):
+  confirm was refused (`completing`, with a Kaiten that serves the session's `paymentMethodSaved`, 26.12.0 or later):
   `reset()` does nothing there, and `canReset` says so. The Turnstile widget (`turnstile`, with `TurnstileOptions` and `TurnstileWidget`)
   is part of it: its script is loaded once, from Cloudflare, the first time a widget is
   drawn, and only by this entry. It names what `useCheckout` names, with the same words: the price

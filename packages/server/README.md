@@ -44,7 +44,13 @@ and `Public.createCheckoutSession` send a publishable key given in `auth` as
 Kaiten from 26.11.3 on. The `metadata` member of `Instances.patchInstance`'s body needs
 Kaiten 26.11.4 or later, and an earlier release refuses it with a 422.
 `ServiceAccounts.deleteServiceAccount` needs Kaiten 26.11.4 or later, the first release that
-serves `DELETE /service-accounts/{serviceAccountSlug}`. The classes and operations of 1.0.0,
+serves `DELETE /service-accounts/{serviceAccountSlug}`. Kaiten 26.12.0 is the first release
+that serves the per-resource counters of `Instances` (`listEntitlementResources`,
+`getEntitlementResourceUsageMetrics`, `reportEntitlementResourceUsageMetric` and
+`deleteEntitlementResource`), an entitlement's `limitScope`, `usageSource` and `sources`, the
+webhook event sent when a resource's counter is deleted, and a checkout session's
+`paymentMethodSaved`: an earlier release answers those routes with an error and leaves those
+members out. The classes and operations of 1.0.0,
 OFREP's excepted, are still there and work against the Kaiten releases they worked against.
 
 ## Quick start
