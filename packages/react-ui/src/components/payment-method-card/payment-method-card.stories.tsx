@@ -3,7 +3,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { action } from "storybook/actions";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { fr } from "@kaitencloud/react/locales";
 
 import { initechSession } from "../../../.storybook/kaiten-mock.tsx";
@@ -192,5 +192,58 @@ export const Unstyled: Story = {
     await expect(
       await within(canvasElement).findByText("Visa •••• 4242", {}, SLOW),
     ).toBeInTheDocument();
+  },
+};
+
+/** Two frames drawn: what a browser does to a focused control that is turned off, it does at the next. */
+const twoFrames = (view: Window) =>
+  new Promise<void>((resolve) =>
+    view.requestAnimationFrame(() => view.requestAnimationFrame(() => resolve())),
+  );
+
+export const KeepsTheKeyboardsPlace: Story = {
+  name: "Keeps the keyboard's place while it waits",
+  args: { navigate: fn() },
+  decorators: [
+    portalDecorator({
+      // A real request outlasts a frame: so does every answer here.
+      delayMs: 300,
+      scripts: {
+        "POST billing/payment-method-session": [
+          {
+            status: 503,
+            body: {
+              title: "Service Unavailable",
+              status: 503,
+              detail: "the payment provider could not be reached",
+              code: "CreateSessionPaymentMethodSession.ProviderUnavailable",
+            },
+            retryAfter: 30,
+          },
+        ],
+      },
+    }),
+  ],
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const update = await canvas.findByRole("button", { name: "Update payment method" }, SLOW);
+    update.focus();
+    await userEvent.keyboard("{Enter}");
+
+    // Pressed and waiting for its answer: out of use, and still where the keyboard is.
+    await waitFor(() => expect(update).toHaveTextContent("Opening…"), SLOW);
+    await twoFrames(canvasElement.ownerDocument.defaultView!);
+    await expect(update).toHaveFocus();
+    await expect(update).toHaveAttribute("aria-disabled", "true");
+    // Pressed again while it waits, it asks for nothing more.
+    await userEvent.keyboard("{Enter}");
+
+    // Refused: the customer is told, and can press it again from where they are.
+    await expect(
+      await canvas.findByText(/The payment provider can't be reached/, {}, SLOW),
+    ).toBeInTheDocument();
+    await expect(update).toHaveFocus();
+    await expect(update).not.toHaveAttribute("aria-disabled");
+    await expect(args.navigate).not.toHaveBeenCalled();
   },
 };
