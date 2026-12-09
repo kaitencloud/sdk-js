@@ -272,7 +272,7 @@ describe("KaitenSessionClientLike", () => {
     type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
     const unchanged: Same<
       keyof KaitenClientLike,
-      "getCatalog" | "getLicensingSnapshot" | "reportUsage"
+      "getCatalog" | "getLicensingSnapshot" | "reportUsage" | "getInstanceEntitlementResourceUsage"
     > = true;
 
     expect(typeof sessionLike.getPortal).toBe("function");

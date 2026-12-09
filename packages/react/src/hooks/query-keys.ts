@@ -43,4 +43,10 @@ export const kaitenKeys = {
     /** A customer session's portal, under `mode="customer-session"`. */
     portal: (scopeKey: string) => ["kaiten", scopeKey, "components", "portal"] as const,
   },
+
+  usage: {
+    /** One resource's counter, on an entitlement that counts per resource: `useUsage(slug, { resourceKey })`. */
+    resource: (scopeKey: string, entitlementSlug: string, resourceKey: string) =>
+      ["kaiten", scopeKey, "usage", "resource", entitlementSlug, resourceKey] as const,
+  },
 } as const;

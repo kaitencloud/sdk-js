@@ -89,6 +89,38 @@ function applyUsage(
 }
 
 /**
+ * A report on one resource of an entitlement that counts per resource: the
+ * resource's counter moves, and the entitlement reads as the highest counter,
+ * with how many resources there are and how many have reached the limit, as the
+ * API answers.
+ */
+function applyResourceUsage(
+  entitlement: ResolvedEntitlement,
+  counters: Map<string, number>,
+  resourceKey: string,
+  input: ReportUsageInput,
+): ResolvedEntitlement {
+  if (input.value.type !== "number") return entitlement;
+  const previous = counters.get(resourceKey) ?? 0;
+  counters.set(
+    resourceKey,
+    input.behavior === "set" ? input.value.value : previous + input.value.value,
+  );
+  const limit = entitlement.limitValue.type === "number" ? entitlement.limitValue.value : -1;
+  const values = [...counters.values()];
+  return {
+    ...applyUsage(entitlement, {
+      value: { type: "number", value: Math.max(...values) },
+      behavior: "set",
+    }),
+    resources: {
+      count: counters.size,
+      atLimit: limit < 0 ? 0 : values.filter((value) => value >= limit).length,
+    },
+  };
+}
+
+/**
  * A `KaitenClient` backed by in-memory fixtures instead of an API.
  *
  * Building a UI against Kaiten used to require a Kaiten account and a reachable
@@ -104,13 +136,26 @@ function applyUsage(
  *
  * It is a fake, not a stub: `reportUsage` moves the usage it reports, so meters,
  * percentages and `near_limit`/`over_limit` transitions behave as they will
- * against the real API. Pass `delayMs` to hold loading states still, or `error`
- * to drive failure states.
+ * against the real API. A report with a `resourceKey` moves that resource's
+ * counter, which `getInstanceEntitlementResourceUsage` reads (0 for a resource
+ * nothing was reported for), and the entitlement reads as the highest of them.
+ * Pass `delayMs` to hold loading states still, or `error` to drive failure
+ * states.
  */
 export function createMockKaitenClient(options: MockKaitenClientOptions = {}): MockKaitenClient {
   let catalog = options.catalog ?? demoCatalog();
   let snapshot = options.snapshot ?? demoSnapshot();
   const usageReports: MockKaitenClient["usageReports"] = [];
+  // Per entitlement, the counter of each resource reported on.
+  const resourceCounters = new Map<string, Map<string, number>>();
+  const countersOf = (entitlementSlug: string): Map<string, number> => {
+    let counters = resourceCounters.get(entitlementSlug);
+    if (!counters) {
+      counters = new Map();
+      resourceCounters.set(entitlementSlug, counters);
+    }
+    return counters;
+  };
 
   async function settle(): Promise<void> {
     if (options.delayMs && options.delayMs > 0) {
@@ -154,10 +199,15 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
       usageReports.push({ instanceSlug, entitlementSlug, input });
       options.onReportUsage?.(instanceSlug, entitlementSlug, input);
 
+      const { resourceKey } = input;
       snapshot = {
         ...snapshot,
         entitlements: snapshot.entitlements.map((entitlement) =>
-          entitlement.slug === entitlementSlug ? applyUsage(entitlement, input) : entitlement,
+          entitlement.slug !== entitlementSlug
+            ? entitlement
+            : resourceKey === undefined
+              ? applyUsage(entitlement, input)
+              : applyResourceUsage(entitlement, countersOf(entitlementSlug), resourceKey, input),
         ),
       };
 
@@ -186,12 +236,34 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
         entitlementSlug,
         licenseId: snapshot.license?.id ?? "",
         licenseSlug: snapshot.license?.slug ?? "",
-        value: (updated?.currentValue ?? input.value) as EntitlementUsage["value"],
+        value:
+          resourceKey === undefined
+            ? ((updated?.currentValue ?? input.value) as EntitlementUsage["value"])
+            : { type: "number", value: countersOf(entitlementSlug).get(resourceKey) ?? 0 },
+        ...(resourceKey === undefined ? {} : { resourceKey }),
         transactionId: input.transactionId ?? null,
         ...(updated?.currentPeriodStart ? { currentPeriodStart: updated.currentPeriodStart } : {}),
         ...(updated?.currentPeriodEnd ? { currentPeriodEnd: updated.currentPeriodEnd } : {}),
       };
       return usage;
+    },
+
+    async getInstanceEntitlementResourceUsage(
+      _instanceSlug: string,
+      entitlementSlug: string,
+      resourceKey: string,
+    ): Promise<EntitlementUsage> {
+      await settle();
+      const entitlement = snapshot.entitlements.find((each) => each.slug === entitlementSlug);
+      return {
+        entitlementId: entitlement?.id ?? entitlementSlug,
+        entitlementSlug,
+        licenseId: snapshot.license?.id ?? "",
+        licenseSlug: snapshot.license?.slug ?? "",
+        resourceKey,
+        value: { type: "number", value: countersOf(entitlementSlug).get(resourceKey) ?? 0 },
+        ...(entitlement?.limitValue.type === "number" ? { limit: entitlement.limitValue } : {}),
+      };
     },
   };
 }
