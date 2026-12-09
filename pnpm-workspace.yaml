@@ -6,7 +6,7 @@ catalog:
   # Bundles the import scenarios scripts/check-bundle-size.mjs measures, the way a
   # host bundler would. Pinned to the copy already in the lockfile (a vite dependency).
   esbuild: 0.28.2
-  "@changesets/changelog-github": ^1.0.1
+  "@changesets/changelog-github": ^2.0.1
   "@changesets/cli": ^3.1.0
   "@graphql-codegen/cli": ^8.0.0
   "@graphql-codegen/client-preset": ^7.0.1
