@@ -130,9 +130,14 @@ const SCENARIOS = [
     // 0.6 KB, the other scenarios that hold the provider by 0.05 to 0.15 KB (the words). Each
     // budget that notes it rises by as much, rounded up to 50 bytes, which leaves its margin as
     // it was.
+    // Measured at 31 950 bytes, up from 31 791: what an entitlement's limit applies to. The documents
+    // select limitScope, the fallback for the fields an older Kaiten refuses serves both
+    // documents, and the portal maps it. Every scenario that builds a KaitenClient grew by 0.15
+    // to 0.2 KB. Each budget that notes it rises by as much, rounded up to 50 bytes, which leaves
+    // its margin as it was.
     name: "core · Gate + KaitenProvider",
     code: `import { Gate, KaitenProvider } from "@kaitencloud/react"; console.log(Gate, KaitenProvider);`,
-    budgetGzip: 32_300,
+    budgetGzip: 32_500,
     unstyled: true,
   },
   {
@@ -148,9 +153,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 30 785 bytes, up from 30 256: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 30 966 bytes, up from 30 785: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "core · useEntitlementCheck + KaitenProvider",
     code: `import { useEntitlementCheck, KaitenProvider } from "@kaitencloud/react"; console.log(useEntitlementCheck, KaitenProvider);`,
-    budgetGzip: 31_450,
+    budgetGzip: 31_650,
     unstyled: true,
   },
   {
@@ -166,9 +173,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 30 934 bytes, up from 30 406: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 31 121 bytes, up from 30 934: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "core · Show + KaitenProvider",
     code: `import { Show, KaitenProvider } from "@kaitencloud/react"; console.log(Show, KaitenProvider);`,
-    budgetGzip: 31_600,
+    budgetGzip: 31_800,
     unstyled: true,
   },
   {
@@ -203,9 +212,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 35 549 bytes, up from 35 288: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 35 720 bytes, up from 35 549: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "core · everything",
     code: `import * as all from "@kaitencloud/react"; console.log(all);`,
-    budgetGzip: 35_700,
+    budgetGzip: 35_900,
     unstyled: true,
   },
   {
@@ -230,9 +241,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 34 283 bytes, up from 34 203: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 34 451 bytes, up from 34 283: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "billing · useCheckout + KaitenProvider",
     code: `import { KaitenProvider } from "@kaitencloud/react"; import { useCheckout } from "@kaitencloud/react/billing"; console.log(KaitenProvider, useCheckout);`,
-    budgetGzip: 35_100,
+    budgetGzip: 35_300,
     unstyled: true,
   },
   {
@@ -258,9 +271,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 36 450 bytes, up from 36 388: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 36 648 bytes, up from 36 450: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "billing · useAnonymousCheckout + KaitenProvider",
     code: `import { KaitenProvider } from "@kaitencloud/react"; import { useAnonymousCheckout } from "@kaitencloud/react/billing"; console.log(KaitenProvider, useAnonymousCheckout);`,
-    budgetGzip: 37_050,
+    budgetGzip: 37_250,
     unstyled: true,
   },
   {
@@ -332,9 +347,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 31 791 bytes, up from 31 244: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 31 950 bytes, up from 31 791: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · Gate + KaitenProvider through the re-export",
     code: `import { Gate, KaitenProvider } from "@kaitencloud/react-ui"; console.log(Gate, KaitenProvider);`,
-    budgetGzip: 32_300,
+    budgetGzip: 32_500,
     unstyled: true,
   },
   {
@@ -352,9 +369,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 41 826 bytes, up from 41 757: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 42 001 bytes, up from 41 826: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · PlanBadge + KaitenProvider + KaitenStyleRoot",
     code: `import { PlanBadge, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PlanBadge, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 41_900,
+    budgetGzip: 42_100,
   },
   {
     // Measured at 49 374 bytes, up from 48 688: what the provider does once a read has failed, as in
@@ -369,9 +388,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 52 099 bytes, up from 52 029: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 52 264 bytes, up from 52 099: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · PricingTable + KaitenProvider + KaitenStyleRoot",
     code: `import { PricingTable, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PricingTable, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 53_050,
+    budgetGzip: 53_250,
   },
   {
     // Measured at 50 459 bytes, up from 49 759: what the provider does once a read has failed, as in
@@ -395,9 +416,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 54 032 bytes, up from 53 441: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 54 184 bytes, up from 54 032: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · Paywall + KaitenProvider + KaitenStyleRoot",
     code: `import { Paywall, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(Paywall, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 54_150,
+    budgetGzip: 54_350,
   },
   {
     // What a host that offers a checkout ships: the flow, the hooks it is made of, and the words
@@ -426,6 +449,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 72 789 bytes, up from 72 720: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 72 955 bytes, up from 72 789: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · CheckoutFlow + KaitenProvider + KaitenStyleRoot",
     code: `import { CheckoutFlow, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(CheckoutFlow, KaitenProvider, KaitenStyleRoot);`,
     // Measured at 67 100 bytes, up from 66 962: the listener that hears the setup popup say it is
@@ -436,7 +461,7 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 71 398 bytes, up from 71 041: the snapshot's effective set, as in the
     // first scenario. The budget rises by as much.
-    budgetGzip: 73_350,
+    budgetGzip: 73_550,
   },
   {
     // What a host that sells to visitors ships: the flow, the hook it is made of with the loader of
@@ -467,9 +492,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 76 541 bytes, up from 76 471: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 76 725 bytes, up from 76 541: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · AnonymousCheckoutFlow + KaitenProvider + KaitenStyleRoot",
     code: `import { AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 76_650,
+    budgetGzip: 76_850,
   },
   {
     // What a host that shows a customer how they pay ships: the card, the billing hooks that add or
@@ -493,9 +520,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 51 619 bytes, up from 51 555: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 51 774 bytes, up from 51 619: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · PaymentMethodCard + KaitenProvider + KaitenStyleRoot",
     code: `import { PaymentMethodCard, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PaymentMethodCard, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 51_700,
+    budgetGzip: 51_900,
   },
   {
     // What a host that shows a customer their trial ships: the banner, the billing hooks that add a
@@ -514,9 +543,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 52 269 bytes, up from 52 208: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 52 424 bytes, up from 52 269: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · TrialBanner + KaitenProvider + KaitenStyleRoot",
     code: `import { TrialBanner, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(TrialBanner, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 52_500,
+    budgetGzip: 52_700,
   },
   {
     // What a host that shows a customer their licence and its usage ships: the block, the shared
@@ -530,9 +561,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 53 283 bytes, up from 53 137: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 53 451 bytes, up from 53 283: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · LicenseUsage + KaitenProvider + KaitenStyleRoot",
     code: `import { LicenseUsage, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(LicenseUsage, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 53_600,
+    budgetGzip: 53_800,
   },
   {
     // What a host that offers a customer portal ships: the sections, the billing hooks they
@@ -577,9 +610,11 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 72 865 bytes, up from 72 729: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 73 033 bytes, up from 72 865: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · CustomerPortal + KaitenProvider + KaitenStyleRoot",
     code: `import { CustomerPortal, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(CustomerPortal, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 73_550,
+    budgetGzip: 73_750,
   },
   {
     // Measured at 93 302 bytes, up from 79 688: Base UI's radio group, as in the checkout (12.4 KB),
@@ -624,14 +659,18 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 123 001 bytes, up from 122 436: checking one resource, as in the first
     // scenario. The budget rises by as much.
+    // Measured at 123 175 bytes, up from 123 001: what an entitlement's limit applies to, as in the first
+    // scenario. The budget rises by as much.
     name: "react-ui · everything",
     code: `import * as all from "@kaitencloud/react-ui"; console.log(all);`,
-    budgetGzip: 123_150,
+    budgetGzip: 123_350,
   },
   {
     // Measured at 16 804 bytes, up from 16 275: per-resource usage, as in the first
     // scenario. The budget rises by as much.
     // Measured at 16 953 bytes, up from 16 890: forgetting a resource's counter, as in the first
+    // scenario. The budget rises by as much.
+    // Measured at 17 141 bytes, up from 16 953: what an entitlement's limit applies to, as in the first
     // scenario. The budget rises by as much.
     name: "client · KaitenClient alone",
     code: `import { KaitenClient } from "@kaitencloud/client"; console.log(KaitenClient);`,
@@ -640,7 +679,7 @@ const SCENARIOS = [
     // checkout: 12.0 KB when the namespace landed on its own branch.
     // Measured at 16 220 bytes, up from 15 889: the snapshot's effective set, as in the
     // first scenario. The budget rises by as much.
-    budgetGzip: 17_400,
+    budgetGzip: 17_600,
     headless: true,
     resolveDir: FROM_NODE,
   },

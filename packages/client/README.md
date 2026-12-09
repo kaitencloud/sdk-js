@@ -664,9 +664,14 @@ one works), and `usage.listResources(instance, entitlement, { cursor, limit })` 
 page of those that hold one, in `resourceKey` order. The entitlement's own usage
 reads as its highest counter, and its row in the snapshot carries
 `resources: { count, atLimit }`: how many resources hold a counter and how many
-have reached the limit. A Kaiten released before
-per-resource entitlements does not know that summary: the client asks its GraphQL
-API for the snapshot without it, once it has said so, and the summary is absent.
+have reached the limit. A snapshot entitlement, and a plan's entitlement in the
+catalogue, also say `limitScope: "INSTANCE" | "RESOURCE"`, what the limit
+applies to; a customer session's portal says it by whether the entitlement
+carries a summary. Kaiten 26.12.0 is the first release to say either. An older
+one refuses the GraphQL documents that ask for them, so the client asks again
+without them, once for its lifetime, and both are absent: read an absent
+`limitScope` as "not known", never as `INSTANCE`. The REST composition carries
+`resources` but not `limitScope`.
 
 When the object a resource counted for is deleted in your product, forget its
 counter with `usage.deleteResource(instance, entitlement, resourceKey)`. The

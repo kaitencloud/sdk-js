@@ -221,7 +221,7 @@ const GRANT = {
   },
 };
 
-function snapshotData(resources: unknown) {
+function snapshotData(resources: unknown, limitScope?: string) {
   const usage: Record<string, unknown> = {
     entitlementId: "ent-seats",
     entitlementSlug: "workspace-seats",
@@ -250,7 +250,11 @@ function snapshotData(resources: unknown) {
           isDefault: true,
           lifecycleState: "PUBLISHED",
           family: { id: "fam-1" },
-          entitlements: [GRANT],
+          entitlements: [
+            limitScope === undefined
+              ? GRANT
+              : { ...GRANT, entitlement: { ...GRANT.entitlement, limitScope } },
+          ],
         },
       ],
       hasMore: false,
@@ -290,30 +294,56 @@ function snapshotData(resources: unknown) {
   };
 }
 
-/** A GraphQL server; `knowsResources: false` is a Kaiten that predates per-resource entitlements. */
+/**
+ * A GraphQL server; `knowsResources: false` is a Kaiten that predates per-resource
+ * entitlements, which knows neither `resources` nor `limitScope`.
+ */
 function graphqlServer({ knowsResources }: { knowsResources: boolean }, resources: unknown) {
   return server((request, text) => {
     expect(new URL(request.url).pathname).toBe("/graphql");
     const { query } = JSON.parse(text) as { query: string };
-    if (/\bresources\b/.test(query) && !knowsResources) {
+    const unknown = knowsResources
+      ? []
+      : [
+          ...(/\blimitScope\b/.test(query)
+            ? [
+                {
+                  message: 'Cannot query field "limitScope" on type "Entitlement".',
+                  line: 40,
+                  column: 13,
+                },
+              ]
+            : []),
+          ...(/\bresources\b/.test(query)
+            ? [
+                {
+                  message:
+                    'Cannot query field "resources" on type "EntitlementUsage". Did you mean "source"?',
+                  line: 102,
+                  column: 11,
+                },
+              ]
+            : []),
+        ];
+    if (unknown.length > 0) {
       // What Kaiten 26.11.4 answers this document, byte for byte: gqlgen refuses
-      // a field its schema does not have before running anything, with a 422.
+      // the fields its schema does not have before running anything, all of
+      // them in one 422.
       return new Response(
         JSON.stringify({
-          errors: [
-            {
-              message:
-                'Cannot query field "resources" on type "EntitlementUsage". Did you mean "source"?',
-              locations: [{ line: 101, column: 11 }],
-              extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
-            },
-          ],
+          errors: unknown.map(({ message, line, column }) => ({
+            message,
+            locations: [{ line, column }],
+            extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+          })),
           data: null,
         }),
         { status: 422, headers: { "Content-Type": "application/json" } },
       );
     }
-    const data = snapshotData(knowsResources ? resources : undefined);
+    const data = knowsResources
+      ? snapshotData(resources, resources ? "RESOURCE" : "INSTANCE")
+      : snapshotData(undefined);
     assertGraphqlResponseConforms(data);
     return json({ data });
   });
@@ -355,11 +385,13 @@ describe("the snapshot's summary of the resources", () => {
     expect(requests).toHaveLength(2);
     expect(first.entitlements[0]).toMatchObject({ slug: "workspace-seats" });
     expect(first.entitlements[0]).not.toHaveProperty("resources");
-    expect(JSON.parse(requests[1]!.text).query).not.toMatch(/\bresources\b/);
+    expect(first.entitlements[0]).not.toHaveProperty("limitScope");
+    // One refusal names both fields, and one more request goes without either.
+    expect(JSON.parse(requests[1]!.text).query).not.toMatch(/\b(resources|limitScope)\b/);
 
     await client.getLicensingSnapshot("acme", "acme-prod");
     expect(requests).toHaveLength(3);
-    expect(JSON.parse(requests[2]!.text).query).not.toMatch(/\bresources\b/);
+    expect(JSON.parse(requests[2]!.text).query).not.toMatch(/\b(resources|limitScope)\b/);
     expect(requests.every(({ request }) => new URL(request.url).pathname === "/graphql")).toBe(
       true,
     );
@@ -612,5 +644,119 @@ describe("the testing double's resources", () => {
     await expect(
       client.getInstanceEntitlementResourceUsage!("acme-production", "seats", "ws-a"),
     ).resolves.toMatchObject({ value: { type: "number", value: 4 } });
+  });
+});
+
+describe("what an entitlement's limit applies to", () => {
+  test("a GraphQL snapshot reads it from the definition", async () => {
+    const perResource = graphqlServer({ knowsResources: true }, { count: 3, atLimit: 1 });
+    const perInstance = graphqlServer({ knowsResources: true }, null);
+
+    const [resource] = (await perResource.client.getLicensingSnapshot("acme", "acme-prod"))
+      .entitlements;
+    const [instance] = (await perInstance.client.getLicensingSnapshot("acme", "acme-prod"))
+      .entitlements;
+
+    expect(resource).toMatchObject({ limitScope: "RESOURCE" });
+    expect(instance).toMatchObject({ limitScope: "INSTANCE" });
+    expect(JSON.parse(perResource.requests[0]!.text).query).toMatch(/\blimitScope\b/);
+  });
+
+  test("a catalogue plan carries it, and an older Kaiten's catalogue is read without it", async () => {
+    const catalogData = (limitScope?: string) => ({
+      licenses: snapshotData(undefined, limitScope).licenses,
+    });
+    const current = server(() => json({ data: catalogData("RESOURCE") }));
+    const plan = (await current.client.getCatalog()).plans[0];
+    expect(plan?.entitlements?.[0]).toMatchObject({
+      slug: "workspace-seats",
+      limitScope: "RESOURCE",
+    });
+
+    // Kaiten 26.11.4 refuses the catalogue document for `limitScope` alone.
+    const older = server((_request, text) => {
+      const { query } = JSON.parse(text) as { query: string };
+      if (/\blimitScope\b/.test(query)) {
+        return new Response(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "limitScope" on type "Entitlement".',
+                locations: [{ line: 40, column: 13 }],
+                extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+              },
+            ],
+            data: null,
+          }),
+          { status: 422, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return json({ data: catalogData() });
+    });
+    const first = await older.client.getCatalog();
+    await older.client.getCatalog();
+
+    expect(first.plans[0]?.entitlements?.[0]).not.toHaveProperty("limitScope");
+    // Asked again once, then never with the field.
+    expect(older.requests).toHaveLength(3);
+    expect(JSON.parse(older.requests[2]!.text).query).not.toMatch(/\blimitScope\b/);
+  });
+
+  test("what the snapshot learnt of the server, the catalogue does not ask again", async () => {
+    const { client, requests } = graphqlServer({ knowsResources: false }, undefined);
+    await client.getLicensingSnapshot("acme", "acme-prod");
+    requests.length = 0;
+
+    // The catalogue's first page goes without the field the snapshot was refused.
+    await client.getCatalog().catch(() => undefined);
+
+    expect(JSON.parse(requests[0]!.text).query).not.toMatch(/\blimitScope\b/);
+  });
+
+  test("a customer session's portal says it by whether an entitlement carries a summary", () => {
+    const fixtures = JSON.parse(
+      readFileSync(new URL("./fixtures/session.initech.json", import.meta.url), "utf8"),
+    ) as { portal: Api.SessionPortal };
+    const portal = structuredClone(fixtures.portal);
+    const index = (slug: string) => portal.entitlements.findIndex((each) => each.slug === slug);
+    portal.entitlements[index("workspaces")]!.resources = { count: 3, atLimit: 1 };
+    // A portal older than 26.12.0 leaves the member out.
+    delete (portal.entitlements[index("api-calls")] as { resources?: unknown }).resources;
+
+    const mapped = mapPortal(portal).entitlements;
+    const of = (slug: string) => mapped.find((each) => each.slug === slug);
+
+    expect(of("workspaces")).toMatchObject({ limitScope: "RESOURCE" });
+    expect(of("seats")).toMatchObject({ limitScope: "INSTANCE" });
+    expect(of("api-calls")).not.toHaveProperty("limitScope");
+    // A feature has no limit to apply anywhere.
+    expect(of("sso")).not.toHaveProperty("limitScope");
+  });
+});
+
+describe("the selections only a newer Kaiten knows", () => {
+  test("a refusal names the ones to leave out, and nothing else does", async () => {
+    const { refusedSelections, withoutSelections } =
+      await import("../src/graphql/newer-selections.ts");
+    const both = new KaitenError({
+      title:
+        'Cannot query field "limitScope" on type "Entitlement".; Cannot query field "resources" on type "EntitlementUsage". Did you mean "source"?',
+      status: 422,
+    });
+
+    expect(refusedSelections(both).map((selection) => selection.field)).toEqual([
+      "resources",
+      "limitScope",
+    ]);
+    // Another type's field of the same name is not ours to leave out.
+    expect(refusedSelections(new Error('Cannot query field "limitScope" on type "Plan".'))).toEqual(
+      [],
+    );
+    expect(refusedSelections(new Error("Unknown error"))).toEqual([]);
+    expect(refusedSelections("Cannot query field")).toEqual([]);
+
+    const document = `{ a { limitScope b resources { count atLimit } } }`;
+    expect(withoutSelections(document, new Set(["limitScope", "resources"]))).toBe("{ a { b } }");
+    expect(withoutSelections(document, new Set())).toBe(document);
   });
 });

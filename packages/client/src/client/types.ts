@@ -295,7 +295,16 @@ export interface EntitlementDefinitionRef extends EntitlementPresentation {
   name: string;
   description?: string | null;
   entitlementGroups?: readonly EntitlementGroupRef[] | null;
+  /** What its limit applies to. See {@link ResolvedEntitlement.limitScope}. */
+  limitScope?: EntitlementLimitScope | null;
 }
+
+/**
+ * What an entitlement's limit applies to: `INSTANCE` for one counter per
+ * instance, `RESOURCE` for one counter per resource of the instance. Open: more
+ * may come.
+ */
+export type EntitlementLimitScope = "INSTANCE" | "RESOURCE" | (string & {});
 
 /**
  * Structural grant row accepted by the normalizers. Both read paths satisfy it:
@@ -635,6 +644,13 @@ export interface PlanEntitlement extends EntitlementPresentation {
   /** How a catalogue add-on's number grant combines with the licence. Open: more may come. */
   overrideBehavior?: "ADD" | "OVERRIDE" | "MAX" | (string & {});
   /**
+   * What the limit applies to: `RESOURCE` when the plan grants it per resource
+   * of an instance ("10 seats per workspace"), `INSTANCE` when per instance.
+   * Read from a Kaiten 26.12.0 or later over GraphQL; absent otherwise, which
+   * says nothing. NUMBER grants only.
+   */
+  limitScope?: EntitlementLimitScope;
+  /**
    * True when the grant carries the unlimited sentinel. Server-computed on the
    * GraphQL read path; derived from the value on REST rows. Prefer this over
    * inspecting the raw numeric value.
@@ -818,12 +834,14 @@ export interface ResolvedEntitlement extends EntitlementPresentation {
    * measured against the limit. A report on a `RESOURCE` entitlement needs a
    * `resourceKey`, and one on an `INSTANCE` entitlement must not carry one.
    *
-   * The snapshot's read paths do not carry it yet: it is set by fixtures, such
-   * as those given to the testing double, which decides on it what to refuse.
-   * Read its absence as "not known", never as `INSTANCE`; `resources` being set
-   * says `RESOURCE` as well. Open: more may come.
+   * Read from a Kaiten 26.12.0 or later: over GraphQL, from the entitlement's
+   * definition, and in a customer session's portal, from whether it carries a
+   * `resources` summary. Absent where the read did not carry it (an older
+   * Kaiten, the REST composition, a BOOLEAN or CONFIG entitlement): read its
+   * absence as "not known", never as `INSTANCE`. `resources` being set says
+   * `RESOURCE` as well. The testing double decides on it what to refuse.
    */
-  limitScope?: "INSTANCE" | "RESOURCE" | (string & {});
+  limitScope?: EntitlementLimitScope;
   /**
    * On an entitlement that counts per resource (`limitScope: "RESOURCE"`): how
    * many resources of the instance hold a counter, and how many of them have

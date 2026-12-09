@@ -51,6 +51,7 @@ import { createAiModule } from "../ai/module.ts";
 import { assertResourceKey } from "./resource-key.ts";
 import type { KaitenAiModule } from "../ai/module.ts";
 import { LICENSING_CATALOG_QUERY, LICENSING_SNAPSHOT_QUERY } from "../graphql/documents.ts";
+import { refusedSelections, withoutSelections } from "../graphql/newer-selections.ts";
 import type {
   LicensingCatalogQuery,
   LicensingSnapshotQuery,
@@ -408,6 +409,8 @@ function catalogFromGqlLicenses(licenses: LicensingCatalogQuery["licenses"]["ite
         userFacing: grant.entitlement.userFacing,
         displayOrder: grant.entitlement.displayOrder,
         entitlementGroups: grant.entitlement.entitlementGroups,
+        // Null on a BOOLEAN or CONFIG entitlement; not selected for an older Kaiten.
+        ...(grant.entitlement.limitScope ? { limitScope: grant.entitlement.limitScope } : {}),
       },
     }));
 
@@ -447,12 +450,6 @@ function reportBody(input: ReportUsageInput): ReportEntitlementUsageMetricData["
   const { transactionId: _key, resourceKey: _resource, ...body } = input;
   return body;
 }
-
-/** The API's answer to a snapshot query against a Kaiten that predates per-resource entitlements. */
-const UNKNOWN_RESOURCES_FIELD = /Cannot query field "resources" on type "EntitlementUsage"/;
-
-/** The `resources` selection of `LICENSING_SNAPSHOT_QUERY`, taken out for such a Kaiten. */
-const RESOURCES_SELECTION = /\s*resources\s*\{\s*count\s*atLimit\s*\}/;
 
 /** What the API accepts as a `transactionId`: 1 to 128 characters of `[A-Za-z0-9._:-]`. */
 const TRANSACTION_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -522,9 +519,9 @@ export class KaitenClient implements KaitenClientLike {
   // to be applied once, so it is not retried. It stays set for the life of the
   // client, and is the client's, not the process's.
   private serverEchoesKeys = false;
-  // Cleared once this client's server has refused the snapshot query's `resources`
-  // selection: see `snapshotQuery`.
-  private snapshotSelectsResources = true;
+  // The selections only a newer Kaiten knows that this client's server refused:
+  // see `newerQuery`.
+  private readonly refusedFields = new Set<string>();
   // A publishable key reads the public catalogue and nothing else.
   private readonly publishable: boolean;
 
@@ -811,9 +808,7 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   private async buildCatalogGraphQL(): Promise<CatalogData> {
-    const first = await this.graphqlRequest<LicensingCatalogQuery>(
-      LICENSING_CATALOG_QUERY.toString(),
-    );
+    const first = await this.newerQuery<LicensingCatalogQuery>(LICENSING_CATALOG_QUERY.toString());
     return catalogFromGqlLicenses(await this.collectGqlLicenses(first.licenses, "getCatalog"));
   }
 
@@ -853,7 +848,7 @@ export class KaitenClient implements KaitenClientLike {
       if (!page.hasMore || !page.nextCursor) return items;
       const cursor: string = page.nextCursor;
 
-      const next = await this.graphqlRequest<LicensingCatalogQuery>(
+      const next = await this.newerQuery<LicensingCatalogQuery>(
         LICENSING_CATALOG_QUERY.toString(),
         { cursor },
       );
@@ -953,28 +948,33 @@ export class KaitenClient implements KaitenClientLike {
   }
 
   /**
-   * Sends `LICENSING_SNAPSHOT_QUERY`, or the same document without its
-   * `resources` selection once this server has said it does not know the field:
-   * a Kaiten that predates per-resource entitlements refuses the whole document
-   * for it, and it would otherwise lose the GraphQL path on every snapshot. The
-   * first such answer costs one more request, and the client remembers it for
-   * its lifetime (a server upgraded under it is read without the summary until
-   * the client is created again). Any other error is the caller's.
+   * Sends a snapshot or catalogue document without the selections this server
+   * has said it does not know (`NEWER_SELECTIONS`: `resources`, `limitScope`).
+   * A Kaiten that predates them refuses the whole document, with one message
+   * per field, and would otherwise lose the GraphQL path on every read. The
+   * first such answer costs one more request, and the client remembers what was
+   * refused for its lifetime (a server upgraded under it is read without those
+   * fields until the client is created again). Any other error is the caller's.
    */
-  private async snapshotQuery(variables: Record<string, unknown>): Promise<LicensingSnapshotQuery> {
-    const document = LICENSING_SNAPSHOT_QUERY.toString();
-    if (this.snapshotSelectsResources) {
+  private async newerQuery<T>(document: string, variables?: Record<string, unknown>): Promise<T> {
+    for (;;) {
       try {
-        return await this.graphqlRequest<LicensingSnapshotQuery>(document, variables);
+        return await this.graphqlRequest<T>(
+          withoutSelections(document, this.refusedFields),
+          variables,
+        );
       } catch (error) {
-        if (!(error instanceof Error) || !UNKNOWN_RESOURCES_FIELD.test(error.message)) throw error;
-        this.snapshotSelectsResources = false;
+        const refused = refusedSelections(error).filter(
+          (selection) => !this.refusedFields.has(selection.field),
+        );
+        if (refused.length === 0) throw error;
+        for (const selection of refused) this.refusedFields.add(selection.field);
       }
     }
-    return this.graphqlRequest<LicensingSnapshotQuery>(
-      document.replace(RESOURCES_SELECTION, ""),
-      variables,
-    );
+  }
+
+  private snapshotQuery(variables: Record<string, unknown>): Promise<LicensingSnapshotQuery> {
+    return this.newerQuery<LicensingSnapshotQuery>(LICENSING_SNAPSHOT_QUERY.toString(), variables);
   }
 
   // Fetches the composed snapshot data in one GraphQL round-trip. Returns null

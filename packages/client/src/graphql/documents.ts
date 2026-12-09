@@ -35,12 +35,13 @@ import { graphql } from "./generated/gql.ts";
  * and a query that names a field the server does not know fails whole: against
  * it the snapshot is composed over REST, as against a server with no GraphQL.
  *
- * `resources`, the summary of an entitlement that counts per resource, is the
- * one exception: every Kaiten released before per-resource entitlements lacks
- * it, and falling back to REST on all of them would cost every snapshot its
- * single round trip. A server that answers `Cannot query field "resources"` is
- * asked again without that selection, and the client remembers it
- * (`KaitenClient`'s `snapshotQuery`).
+ * `resources`, the summary of an entitlement that counts per resource, and an
+ * entitlement's `limitScope` are the exceptions: every Kaiten released before
+ * per-resource entitlements (26.12.0) lacks them, and falling back to REST on
+ * all of them would cost every snapshot its single round trip. A server that
+ * answers `Cannot query field "resources"` or `"limitScope"` is asked again
+ * without what it refused, here and in `LICENSING_CATALOG_QUERY`, and the
+ * client remembers it (`NEWER_SELECTIONS`, `KaitenClient`'s `newerQuery`).
  *
  * `licenses` is cursor-paginated (`LicensePage`), and both `hasMore` and
  * `nextCursor` are selected. The page is 25 licenses, not the server's maximum
@@ -48,8 +49,8 @@ import { graphql } from "./generated/gql.ts";
  * is above 400,000. A license is a dear row: its entitlements (50 at most) and
  * their entitlement groups (50 at most) multiply under it, so one scalar added
  * under `entitlementGroups` costs 62,500 at this page, and one under
- * `entitlements` 1,250. This document costs 251,363 at 25 (243,863 without
- * `resources`), and 1,758,813 at 200, which every Kaiten release refuses. This document only ever reads page
+ * `entitlements` 1,250. This document costs 252,613 at 25 (243,863 without
+ * `resources` and `limitScope`), and 1,768,813 at 200, which every Kaiten release refuses. This document only ever reads page
  * one: the customer and its instances ride along with it, and re-asking for
  * them on every extra page would multiply the round trip this query exists to
  * collapse. `LICENSING_CATALOG_QUERY` below reads the rest.
@@ -93,6 +94,7 @@ export const LICENSING_SNAPSHOT_QUERY = graphql(`
             saleUnitFactor
             userFacing
             displayOrder
+            limitScope
             entitlementGroups {
               id
               name
@@ -213,6 +215,7 @@ export const LICENSING_CATALOG_QUERY = graphql(`
             saleUnitFactor
             userFacing
             displayOrder
+            limitScope
             entitlementGroups {
               id
               name
