@@ -507,6 +507,7 @@ export function BillingSummary({
                         value={used}
                         max={reading.limit ?? -1}
                         overagePercent={reading.overagePercent}
+                        state={entitlement.combined ? reading.state : undefined}
                         aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                       />
                     )}

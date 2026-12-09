@@ -69,7 +69,13 @@ function bumpEntitlementUsage(
   return {
     ...snapshot,
     entitlements: snapshot.entitlements.map((entitlement) => {
-      if (entitlement.slug !== entitlementSlug || entitlement.limitValue.type !== "number") {
+      // A combined entitlement is computed from its sources and refuses reports:
+      // the API answers 422 `EntitlementIsCombined`, so there is nothing to move.
+      if (
+        entitlement.slug !== entitlementSlug ||
+        entitlement.limitValue.type !== "number" ||
+        entitlement.combined
+      ) {
         return entitlement;
       }
       const limit = entitlement.limitValue.value;

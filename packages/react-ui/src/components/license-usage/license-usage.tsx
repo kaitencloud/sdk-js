@@ -347,6 +347,7 @@ export function LicenseUsage({ appearance, unstyled = false }: LicenseUsageProps
                           value={reading.used}
                           max={limit}
                           overagePercent={reading.overagePercent}
+                          state={entitlement.combined ? reading.state : undefined}
                           aria-label={`${entitlement.name}: ${reading.used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                           className={cn(merged.elements?.usageBar)}
                           fillClassName={cn(merged.elements?.usageBarFill)}

@@ -206,6 +206,7 @@ function UsageMetersImpl({ appearance, unstyled = false }: UsageMetersProps) {
                   value={current}
                   max={limit}
                   overagePercent={reading.overagePercent}
+                  state={entitlement.combined ? reading.state : undefined}
                   className={cn(merged.elements?.usageBar)}
                   fillClassName={cn(merged.elements?.usageBarFill)}
                 />

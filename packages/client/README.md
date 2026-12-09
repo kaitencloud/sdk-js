@@ -36,7 +36,10 @@ per-resource counters of `KaitenApi` (`listEntitlementResources`,
 `getEntitlementResourceUsageMetrics`, `reportEntitlementResourceUsageMetric` and
 `deleteEntitlementResource`), an entitlement's `limitScope`, `usageSource` and `sources`, and a
 checkout session's `paymentMethodSaved`: an earlier release answers those routes with an error,
-and the anonymous checkout's `CheckoutSession` then comes without `paymentMethodSaved`.
+and the anonymous checkout's `CheckoutSession` then comes without `paymentMethodSaved`. It is
+also the first with combined entitlements, which the licensing snapshot marks and reads the
+definition of ([Combined entitlements](#combined-entitlements)); against an earlier release
+there are none, and the snapshot reads as before.
 
 From 26.12.0 on, what a customer sees names only the entitlements the vendor marked user facing
 (`userFacing`, which is false by default: an entitlement nobody marked is hidden).
@@ -682,6 +685,40 @@ usage history. Deleting is safe to repeat (the API answers 204 either way), and
 a report for the same key afterwards starts a new counter at zero. Kaiten sends
 the `resource_deleted` webhook only when a counter existed.
 
+### Combined entitlements
+
+A combined entitlement (`usageSource: "COMBINED_USAGE"`, Kaiten 26.12.0 and later) is the
+weighted sum of other entitlements, its sources: "AI credits, all models" summing the credits
+of each model, for instance. Kaiten computes it when it is read, for display only. Nobody is
+granted it, nothing is stored for it, and nothing is enforced on it: the limits that hold are
+its sources'.
+
+- **Report to the sources.** A report to a combined entitlement is refused with a
+  `KaitenError` (422, `ReportEntitlementUsageMetric.EntitlementIsCombined`), on its own route
+  and on a resource's. Each report to a source moves it.
+- **Gate on the sources.** In the licensing snapshot a combined entitlement has
+  `combined: true` and `sources`, each source with its own `usage` and `limit` before its
+  `weight` (an exact decimal string). Its `limitValue` is the weighted sum of its sources'
+  limits, with no allowance, so it is no ceiling: `maximumAllowedUsage` and `remaining` are
+  null, and `status` comes from the sources, `over_limit` only once every source refuses usage
+  and `near_limit` from 80% of the total or as soon as one source is near or past its own limit.
+- **Its definition.** No licence carries a combined entitlement, so the snapshot reads its
+  definition on its own: its name, unit, icon, display order, groups and `userFacing`, with
+  its `usageSource`, `limitScope` and sources. One GraphQL read of the organization's
+  definitions, and over REST, one `GET /entitlements/{slug}` each, against a server that refuses
+  it. The REST usage read carries the sources with their figures; over GraphQL the snapshot does
+  not select them (under every usage row they would take it past the API's complexity limit),
+  and each source's usage and limit are the ones it resolves for that source. A definition that
+  cannot be read leaves the entitlement as before: named by its slug, and, read over GraphQL,
+  not marked combined. It is reported through `onDegraded` as
+  `getLicensingSnapshot.definitions`. The same read names an entitlement an add-on or the
+  instance's exception grants on its own, when no licence of the catalog does.
+- **A customer session** lists a combined entitlement the vendor shows customers as an ordinary
+  total, with no `sources` and no mark: the portal does not say it is combined.
+- **The catalog.** `getCatalog` with any credential but a publishable key lists each licence's
+  grants, and a combined entitlement is nobody's grant: its plans have no line for it. The public
+  catalog, read with a publishable key, adds one to each plan that grants one of its sources.
+
 - **Browsers.** The header is not one a browser sends on its own: a page that
   reports usage from the browser triggers a preflight, which the API answers by
   allowing `Idempotency-Key`.
@@ -830,6 +867,11 @@ report with one (`ResourceKeyNotAllowed`) and every read, list or deletion of a 
 (`NotPerResource`). A `resourceKey` outside the API's format is refused as the client refuses
 it. An entitlement whose row says neither takes a resource's report, and counts per resource
 from then on.
+
+A combined entitlement in the snapshot you give it (`combined: true` and its `sources`, as
+`normalizeResolvedEntitlements` builds it from a usage row that carries them) is recomputed from
+its sources after each report, and a report to it is refused as the API refuses it, with a
+`KaitenError` 422 `ReportEntitlementUsageMetric.EntitlementIsCombined`, counting nothing.
 
 It echoes the key of a report as a current server does: the result's `transactionId` is the
 `transactionId` you passed, `null` without one. It keeps no ledger of keys, so it never answers
@@ -1028,9 +1070,10 @@ all three on both paths: an entitlement's `effectiveSource` is its row's `source
 
 A snapshot holds every entitlement the instance has, which is what its usage read answers: the
 licence's grants, and an entitlement an attached add-on or the instance's exception grants on
-its own. The licence does not describe such an entitlement, so its name, type and presentation
-come from another licence of the catalog that grants it, and otherwise its slug names it and
-its value types it. A row that names no layer adds nothing, and a failed usage read leaves the
+its own, and a combined entitlement, which nobody is granted. The licence does not describe such
+an entitlement, so its name, type and presentation come from another licence of the catalog that
+grants it, or else from its definition, read on its own ([Combined
+entitlements](#combined-entitlements)), and otherwise its slug names it and its value types it. A row that names no layer adds nothing, and a failed usage read leaves the
 licence's grants alone. A Kaiten release that predates billing serves none of these members
 over GraphQL, and a query that names one fails whole: against such a release, the snapshot is
 composed over REST ([Kaiten version](#kaiten-version)).

@@ -3,6 +3,7 @@
 
 import type { KaitenClientLike, ListEntitlementResourcesOptions } from "../client/client.ts";
 import { assertResourceKey } from "../client/resource-key.ts";
+import { combinedStatus } from "../client/normalize.ts";
 import type {
   EntitlementUsage,
   KaitenCatalog,
@@ -123,6 +124,53 @@ function applyUsage(
   };
 }
 
+/** The API's code for a report to a combined entitlement, which it refuses. */
+const ENTITLEMENT_IS_COMBINED_CODE = "ReportEntitlementUsageMetric.EntitlementIsCombined";
+
+/** The 422 the API answers a report to a combined entitlement with. */
+function combinedReportRefusal(entitlementSlug: string): KaitenError {
+  return new KaitenError({
+    title: "Entitlement is combined",
+    status: 422,
+    detail:
+      `Entitlement "${entitlementSlug}" is combined: its usage is the weighted sum of its ` +
+      "sources, computed when it is read. Report usage to its sources.",
+    code: ENTITLEMENT_IS_COMBINED_CODE,
+  });
+}
+
+/**
+ * Every combined entitlement recomputed from its sources as they now stand, as
+ * the API computes it when it is read: each source's usage, the weighted sum of
+ * them, and the state the sources put it in.
+ */
+function recombine(entitlements: ResolvedEntitlement[]): ResolvedEntitlement[] {
+  if (!entitlements.some((entitlement) => entitlement.combined)) return entitlements;
+  const recomputed = entitlements.map((entitlement): ResolvedEntitlement => {
+    if (!entitlement.combined || !entitlement.sources) return entitlement;
+    const sources = entitlement.sources.map((source) => {
+      const own = entitlements.find((candidate) => candidate.slug === source.entitlementSlug);
+      return own?.currentValue?.type === "number"
+        ? { ...source, usage: own.currentValue.value }
+        : source;
+    });
+    if (entitlement.limitValue.type !== "number") return { ...entitlement, sources };
+    const total = sources.reduce((sum, source) => sum + Number(source.weight) * source.usage, 0);
+    const limit = entitlement.limitValue.value;
+    return {
+      ...entitlement,
+      sources,
+      currentValue: { type: "number", value: total },
+      percentageUsed: entitlement.unlimited || limit <= 0 ? null : (total / limit) * 100,
+    };
+  });
+  return recomputed.map((entitlement) =>
+    entitlement.combined
+      ? { ...entitlement, status: combinedStatus(entitlement, recomputed) }
+      : entitlement,
+  );
+}
+
 /**
  * The row of an entitlement that counts per resource, from its counters: it
  * reads as the highest counter (0 when none is left), with how many resources
@@ -186,6 +234,10 @@ const refusal = (code: string, detail: string): KaitenError =>
  * deletion of a resource (`NotPerResource`). A `resourceKey` outside the API's
  * format is refused as `KaitenClient` refuses it. An entitlement whose row says
  * neither takes a resource's report, and counts per resource from then on.
+ *
+ * A combined entitlement in the snapshot (`combined` with its `sources`) is
+ * recomputed from its sources after each report, and a report to it is refused
+ * with the API's 422 `ReportEntitlementUsageMetric.EntitlementIsCombined`.
  */
 export function createMockKaitenClient(options: MockKaitenClientOptions = {}): MockKaitenClient {
   let catalog = options.catalog ?? demoCatalog();
@@ -279,6 +331,10 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
       input: ReportUsageInput,
     ): Promise<ReportUsageResult> {
       await settle();
+      // Refused as the API refuses it: nothing is counted, and the report is not one.
+      if (snapshot.entitlements.some((each) => each.slug === entitlementSlug && each.combined)) {
+        throw combinedReportRefusal(entitlementSlug);
+      }
       const { resourceKey } = input;
       // Refused before it counts, as the API refuses it: a refused report
       // creates nothing and is not recorded.
@@ -315,6 +371,8 @@ export function createMockKaitenClient(options: MockKaitenClientOptions = {}): M
         );
         recount(entitlementSlug);
       }
+      // A combined entitlement is the sum of its sources, which may have just moved.
+      snapshot = { ...snapshot, entitlements: recombine(snapshot.entitlements) };
 
       const updated = snapshot.entitlements.find(
         (entitlement) => entitlement.slug === entitlementSlug,

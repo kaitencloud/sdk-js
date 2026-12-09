@@ -297,6 +297,39 @@ export interface EntitlementDefinitionRef extends EntitlementPresentation {
   entitlementGroups?: readonly EntitlementGroupRef[] | null;
   /** What its limit applies to. See {@link ResolvedEntitlement.limitScope}. */
   limitScope?: EntitlementLimitScope | null;
+  /** Where the entitlement's usage comes from. See {@link ResolvedEntitlement.usageSource}. */
+  usageSource?: EntitlementUsageSource | null;
+  /**
+   * What a combined entitlement sums, each source with its weight (an exact
+   * decimal string, `1` when absent). Null for any other entitlement.
+   */
+  sources?: readonly { entitlementSlug: string; weight?: string }[] | null;
+}
+
+/**
+ * Where an entitlement's usage comes from: `CALCULATED_USAGE` when your code
+ * reports it, `COMBINED_USAGE` when it is the weighted sum of other
+ * entitlements, which Kaiten computes when it is read. Open: more may come.
+ */
+export type EntitlementUsageSource = "CALCULATED_USAGE" | "COMBINED_USAGE" | (string & {});
+
+/**
+ * One source of a combined entitlement, as the instance's usage read gives it:
+ * the source's own usage and limit, before its weight.
+ */
+export interface CombinedEntitlementSource {
+  /** The source entitlement. */
+  entitlementSlug: string;
+  /**
+   * What one unit of the source is worth in the combined entitlement, as the
+   * exact decimal string Kaiten stores (`"0.5"`, `"1"`). `Number(weight)` is
+   * close enough to show a breakdown.
+   */
+  weight: string;
+  /** The source's usage in its current window. */
+  usage: number;
+  /** The source's own effective limit; `-1` when it is unlimited. */
+  limit: number;
 }
 
 /**
@@ -854,6 +887,41 @@ export interface ResolvedEntitlement extends EntitlementPresentation {
    * sends it nowhere.
    */
   resources?: EntitlementResourcesSummary;
+  /**
+   * True on a combined entitlement: the weighted sum of other entitlements, its
+   * `sources`, which Kaiten computes when it is read and never enforces. Nobody
+   * is granted it and nobody reports to it: a report to it is refused (422
+   * `ReportEntitlementUsageMetric.EntitlementIsCombined`), and each report to a
+   * source moves it. Gate on the sources, not on it.
+   *
+   * Its `limitValue` is the weighted sum of its sources' limits, with no
+   * allowance, so it is no ceiling: `maximumAllowedUsage` and `remaining` are
+   * null, and `status` is derived from the sources, `over_limit` only once
+   * every source refuses usage.
+   *
+   * Absent on any other entitlement, and wherever the read did not say: a
+   * customer session's portal lists a combined entitlement as an ordinary total,
+   * and a Kaiten server that predates combined entitlements has none.
+   */
+  combined?: true;
+  /**
+   * On a combined entitlement, the sources the instance is granted, each with its
+   * own usage and limit before its weight. Absent on any other entitlement.
+   */
+  sources?: CombinedEntitlementSource[];
+  /**
+   * Where the entitlement's usage comes from, when the read carried its
+   * definition: `COMBINED_USAGE` on a combined entitlement, `CALCULATED_USAGE`
+   * on one your code reports. Absent when the definition was not read, or on a
+   * Kaiten server that predates the field.
+   */
+  usageSource?: EntitlementUsageSource;
+  /**
+   * `over_limit` once the server refuses usage. On a combined entitlement, which
+   * nothing refuses, `over_limit` once every one of its sources does, and
+   * `near_limit` from 80% of its total or as soon as one source is near or
+   * past its own limit.
+   */
   status: "enabled" | "disabled" | "near_limit" | "over_limit";
   configLabel?: string | null;
   /**

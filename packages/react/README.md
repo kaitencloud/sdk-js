@@ -842,6 +842,17 @@ Treat this as a hint, not enforcement: the server is the authority, and it will
 reject an over-quota write regardless. `Gate` stays open while the snapshot
 loads, so a guarded button never flickers behind a spinner.
 
+Gate on what the server enforces. A combined entitlement (Kaiten 26.12.0 and later), the
+weighted sum of other entitlements such as the AI credits of every model, is computed for
+display and enforces nothing: reports go to its sources, and their limits are what hold. Put
+`Gate`, `Paywall` and `useEntitlementCheck` on the sources. Checked anyway, a combined
+entitlement (`entitlement.combined` under `mode="authenticated"`) is allowed while at least one
+of its sources still accepts usage, its `remaining` is null and `min` is not read. A customer
+session's portal does not say that an entitlement is combined, so under
+`mode="customer-session"` it reads as an ordinary quota: one more reason to gate on the sources.
+`useUsage(slug)` carries a combined entitlement's `sources`, and `useReportUsage` does not move
+its meter for a report, which the API refuses.
+
 Under `mode="customer-session"` the state also says where the limit comes from.
 `state.source` is the layer that grants the entitlement, `"license"` or `"addon"`, and
 `state.provenance` how it got to its value: the licence's grant, the add-ons attached, the

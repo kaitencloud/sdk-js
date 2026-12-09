@@ -264,6 +264,7 @@ function EntitlementStatusBarImpl({
                       value={used}
                       max={limit}
                       overagePercent={reading.overagePercent}
+                      state={entitlement.combined ? reading.state : undefined}
                       className="h-1.5"
                       aria-label={`${entitlement.name}: ${used.toLocaleString()} / ${limit.toLocaleString()}${perResource ? ` (${perResource})` : ""}`}
                     />
