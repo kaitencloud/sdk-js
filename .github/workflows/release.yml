@@ -1,7 +1,8 @@
 name: Release
 
-# Versions and publishes @kaitencloud/client, @kaitencloud/server, @kaitencloud/react
-# and @kaitencloud/react-ui to npm.
+# Versions and publishes the public packages to npm: @kaitencloud/client,
+# @kaitencloud/server, @kaitencloud/react, @kaitencloud/react-ui and the AI packages
+# (@kaitencloud/ai-*).
 #
 # npm accepts a trusted publisher only on a package that already exists, so the
 # first version of a package is published by hand, from its packed tarball, and
