@@ -57,7 +57,7 @@
     "@kaitencloud/react": "workspace:^",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@kaitencloud/client": "workspace:*",
@@ -76,7 +76,7 @@
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "postcss": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
