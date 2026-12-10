@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- [#93](https://github.com/kaitencloud/sdk-js/pull/93) [`c34964f`](https://github.com/kaitencloud/sdk-js/commit/c34964f982be1090e6f076378ff6cef8bdceb959) Thanks [@dependabot](https://github.com/apps/dependabot)! - `@kaitencloud/ai-codex` accepts `@openai/codex-sdk` up to 0.174: the optional peer range is now `>=0.163.0 <0.175.0`, as 0.173.0 and 0.174.0 declare the same `Thread`, `Usage` and `ThreadEvent` types as 0.172.0 (0.174.0 only adds `"indexed"` to `WebSearchMode`, which the wrapper does not use). `@kaitencloud/react-ui` depends on `tailwind-merge` ^3.7.3, which adds 155 to 211 bytes gzip to each bundle that includes its styled components (a bundle that takes only what it re-exports from `@kaitencloud/react` is unchanged); six size budgets rise by 200 to 250 bytes.
+- [#93](https://github.com/kaitencloud/sdk-js/pull/93) [`c34964f`](https://github.com/kaitencloud/sdk-js/commit/c34964f982be1090e6f076378ff6cef8bdceb959) Thanks [@dependabot](https://github.com/apps/dependabot)! - `@kaitencloud/ai-codex` accepts `@openai/codex-sdk` up to 0.174: the optional peer range is now `>=0.163.0 <0.175.0`, as 0.173.0 and 0.174.0 declare the same `Thread`, `Usage` and `ThreadEvent` types as 0.172.0 (0.174.0 only adds `"indexed"` to `WebSearchMode`, which the wrapper does not use).
 
 ## 0.1.2
 
