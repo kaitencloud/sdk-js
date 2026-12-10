@@ -554,8 +554,11 @@ function PaywallCard({
       <CardHeader>
         {/* Display face at the SAME size. The compact soft wall re-sizes this exact
             slot from a container query in kaiten.css and measures the lock beside it;
-            changing the face is inert there, changing the box is not. */}
-        <CardTitle className="flex items-center gap-2 text-base font-bold">
+            changing the face is inert there, changing the box is not.
+            `leading-normal` is spelled out because CardTitle's `leading-none` is
+            dropped or kept by `text-base` depending on the tailwind-merge release
+            (3.7.1 kept it); naming the line height takes the choice away from it. */}
+        <CardTitle className="flex items-center gap-2 text-base leading-normal font-bold">
           <LockIcon className="size-5 shrink-0 text-muted-foreground" />
           {title}
           {trigger.reason === "error" || !trigger.metered ? null : (
