@@ -1,5 +1,13 @@
 # @kaitencloud/react-ui
 
+## 2.2.1
+
+### Patch Changes
+
+- [#93](https://github.com/kaitencloud/sdk-js/pull/93) [`c34964f`](https://github.com/kaitencloud/sdk-js/commit/c34964f982be1090e6f076378ff6cef8bdceb959) Thanks [@dependabot](https://github.com/apps/dependabot)! - `@kaitencloud/react-ui` depends on `tailwind-merge` ^3.7.3, which adds 155 to 211 bytes gzip to each bundle that includes its styled components (a bundle that takes only what it re-exports from `@kaitencloud/react` is unchanged); six size budgets rise by 200 to 250 bytes.
+
+- [#93](https://github.com/kaitencloud/sdk-js/pull/93) [`c34964f`](https://github.com/kaitencloud/sdk-js/commit/c34964f982be1090e6f076378ff6cef8bdceb959) Thanks [@dependabot](https://github.com/apps/dependabot)! - The `Paywall` title keeps the line height of its `text-base` size (1.5) whatever `tailwind-merge` release the host installs. With `tailwind-merge` 3.7.1 the card title's own `leading-none` survived and the title collapsed to a line height of 1; 3.7.0 and 3.7.3 drop it.
+
 ## 2.2.0
 
 ### Minor Changes
