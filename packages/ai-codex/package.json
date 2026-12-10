@@ -45,7 +45,7 @@
   },
   "peerDependencies": {
     "@kaitencloud/client": "workspace:^2.0.0",
-    "@openai/codex-sdk": ">=0.163.0 <0.173.0"
+    "@openai/codex-sdk": ">=0.163.0 <0.175.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex-sdk": {
