@@ -15,18 +15,23 @@ updates:
       - dependency-name: vitest
       - dependency-name: "@vitest/*"
       # TypeScript moves by hand. The `codegen` catalog pins TypeScript 6 because
-      # @hey-api/openapi-ts needs the compiler's JS API, which TypeScript 7 no longer
-      # ships, and Dependabot cannot edit a named catalog: its TypeScript updates end
-      # in "No files were updated".
+      # @hey-api/openapi-ts and Storybook's docgen need the compiler's JS API, which
+      # TypeScript 7 no longer ships, and Dependabot cannot edit a named catalog: its
+      # TypeScript updates end in "No files were updated".
       - dependency-name: typescript
     groups:
       # vite-plus gets a pull request of its own. It fails `lint` until `vp migrate`
       # has re-pinned the versions above on its branch, without holding up the rest.
       vite-plus:
         patterns: [vite-plus]
+      # Storybook's packages load only as one major: one of them on a new major
+      # beside the others fails to load the preset. They move in one pull request,
+      # majors included.
+      storybook:
+        patterns: [storybook, "@storybook/*"]
       minor-and-patch:
         update-types: [minor, patch]
-        exclude-patterns: [vite-plus]
+        exclude-patterns: [vite-plus, storybook, "@storybook/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

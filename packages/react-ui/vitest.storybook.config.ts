@@ -16,11 +16,9 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
-      // Storybook sizes each story to 1200x900 through the deprecated
-      // `@vitest/browser/context` import, which Vitest 5 no longer serves, and
-      // addon-vitest 10.6 swallows the failure: stories fell back to Vitest's 414x896,
-      // so the wide ones overflowed and failed axe. Same size, set here. Drop it once
-      // @storybook/addon-vitest supports Vitest 5 (storybookjs/storybook#36221).
+      // The size every story is drawn at, 1200x900, as Storybook sets it. Since
+      // addon-vitest 11, which supports Vitest 5, Storybook sizes the viewport itself;
+      // the same value here keeps the stories' size independent of the addon.
       viewport: { width: 1200, height: 900 },
       provider: playwright(),
       instances: [{ browser: "chromium" }],

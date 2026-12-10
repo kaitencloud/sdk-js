@@ -31,10 +31,10 @@ const preview: Preview = {
    * Under `vp test --project storybook`, stop CSS transitions and animations.
    *
    * Storybook 11 runs axe the moment a play function ends, where Storybook 10 let a
-   * little more time pass. A control that has just gone `aria-disabled` (or just come
-   * back from it) is then still fading, and axe measures a colour contrast from the
-   * middle of the fade (2.01 for the primary button, 3.78 for the outline one) instead
-   * of skipping the control as disabled. Only the addon's Vitest plugin defines
+   * little more time pass. axe skips a control that is `aria-disabled`, but one that
+   * has just come back from it is still fading in from half opacity, and axe measures
+   * its colour contrast from the middle of the fade (2.01 for the primary button, 3.78
+   * for the outline one). Only the addon's Vitest plugin defines
    * `VITEST_STORYBOOK`: the built Storybook, which the visual and layout suites drive,
    * keeps its transitions.
    */
