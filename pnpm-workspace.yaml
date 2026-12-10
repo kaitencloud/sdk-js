@@ -27,7 +27,8 @@ catalog:
   react-dom: ^19.3.1
   # TypeScript 7, the Go compiler, checks types and emits declarations. Tilde, not
   # caret: TypeScript ships breaking changes in minor releases. The packages that
-  # run openapi-ts take TypeScript 6 from the `codegen` catalog below instead.
+  # run openapi-ts, and react-ui for Storybook's docgen, take TypeScript 6 from the
+  # `codegen` catalog below instead.
   typescript: ~7.0.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plus: 1.9.0
@@ -44,8 +45,9 @@ catalog:
 
 # @hey-api/openapi-ts drives the TypeScript compiler JS API (ts.SyntaxKind ...), which
 # the Go-based typescript@7 no longer exposes, so `vp run generate` crashes at import.
-# @kaitencloud/client and @kaitencloud/server run it, so they stay on the last
-# JS-based line while the rest of the tree runs TypeScript 7.
+# @kaitencloud/client and @kaitencloud/server run it, and Storybook 11's docgen reads
+# react-ui's component types through the same API, so those three packages stay on the
+# last JS-based line while the rest of the tree runs TypeScript 7.
 catalogs:
   codegen:
     typescript: ~6.0.3

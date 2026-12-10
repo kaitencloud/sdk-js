@@ -6,6 +6,9 @@
 // reference is required here.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./global.d.ts" />
+// `import.meta.env` below is a Vite API, referenced file-locally for the same reason.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference types="vite-plus/client" />
 
 import type { Preview } from "@storybook/react-vite";
 import { withThemeByClassName } from "@storybook/addon-themes";
@@ -24,6 +27,25 @@ import "../src/styles/kaiten.css";
 const CONTAINER_WIDTHS = ["auto", "320", "480", "768", "1280"] as const;
 
 const preview: Preview = {
+  /**
+   * Under `vp test --project storybook`, stop CSS transitions and animations.
+   *
+   * Storybook 11 runs axe the moment a play function ends, where Storybook 10 let a
+   * little more time pass. axe skips a control that is `aria-disabled`, but one that
+   * has just come back from it is still fading in from half opacity, and axe measures
+   * its colour contrast from the middle of the fade (2.01 for the primary button, 3.78
+   * for the outline one). Only the addon's Vitest plugin defines
+   * `VITEST_STORYBOOK`: the built Storybook, which the visual and layout suites drive,
+   * keeps its transitions.
+   */
+  beforeAll: () => {
+    if (typeof import.meta.env.VITEST_STORYBOOK === "string") {
+      const style = document.createElement("style");
+      style.textContent =
+        "*, *::before, *::after { transition: none !important; animation: none !important; }";
+      document.head.append(style);
+    }
+  },
   globalTypes: {
     kaitenWidth: {
       description: "Width of the box the host gives the SDK",
