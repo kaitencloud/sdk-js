@@ -394,8 +394,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 43 067 bytes, up from 42 001: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 43 249 bytes, up from 43 067: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 200.
+    // Measured at 43 249 bytes, up from 43 067: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 200.
     name: "react-ui · PlanBadge + KaitenProvider + KaitenStyleRoot",
     code: `import { PlanBadge, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PlanBadge, KaitenProvider, KaitenStyleRoot);`,
     budgetGzip: 43_400,
@@ -447,8 +447,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 55 168 bytes, up from 54 184: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 55 358 bytes, up from 55 168: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 200.
+    // Measured at 55 358 bytes, up from 55 168: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 200.
     name: "react-ui · Paywall + KaitenProvider + KaitenStyleRoot",
     code: `import { Paywall, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(Paywall, KaitenProvider, KaitenStyleRoot);`,
     budgetGzip: 55_550,
@@ -529,8 +529,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 77 823 bytes, up from 76 725: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 78 031 bytes, up from 77 823: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 250.
+    // Measured at 78 031 bytes, up from 77 823: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 250.
     name: "react-ui · AnonymousCheckoutFlow + KaitenProvider + KaitenStyleRoot",
     code: `import { AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot);`,
     budgetGzip: 78_200,
@@ -561,8 +561,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 52 791 bytes, up from 51 774: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 52 997 bytes, up from 52 791: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 250.
+    // Measured at 52 997 bytes, up from 52 791: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 250.
     name: "react-ui · PaymentMethodCard + KaitenProvider + KaitenStyleRoot",
     code: `import { PaymentMethodCard, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(PaymentMethodCard, KaitenProvider, KaitenStyleRoot);`,
     budgetGzip: 53_200,
@@ -588,8 +588,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 53 503 bytes, up from 52 424: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 53 714 bytes, up from 53 503: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 250.
+    // Measured at 53 714 bytes, up from 53 503: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 250.
     name: "react-ui · TrialBanner + KaitenProvider + KaitenStyleRoot",
     code: `import { TrialBanner, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(TrialBanner, KaitenProvider, KaitenStyleRoot);`,
     budgetGzip: 54_050,
@@ -712,8 +712,8 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 124 413 bytes, up from 123 175: combined entitlements, as in the first
     // scenario. The budget rises by as much.
-    // Measured at 124 591 bytes, up from 124 413: tailwind-merge 3.7.3, which every react-ui
-    // scenario carries (each grew by 150 to 210 bytes). The budget rises by 200.
+    // Measured at 124 591 bytes, up from 124 413: tailwind-merge 3.7.3, which every styled
+    // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 200.
     name: "react-ui · everything",
     code: `import * as all from "@kaitencloud/react-ui"; console.log(all);`,
     budgetGzip: 124_800,
