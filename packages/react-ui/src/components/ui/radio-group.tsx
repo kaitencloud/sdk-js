@@ -9,7 +9,7 @@ import { cn } from "../../lib/utils.ts";
 /**
  * A set of choices of which exactly one is taken, on Base UI's radio group: shadcn's
  * `base-vega` template, the style of the Kaiten console, whose Base UI controls render
- * a native `<button>` and draw their focus as a 3px ring.
+ * a native `<button>`.
  *
  * Base UI is the one primitive library the package carries, for this alone: a radio is
  * a control every browser draws its own way, and Base UI's brings the roving focus and
@@ -27,9 +27,10 @@ function RadioGroup({ className, ...props }: RadioGroupPrimitive.Props) {
 }
 
 // A `<button>` rather than Base UI's default `<span>`: a disabled `<fieldset>` around
-// it then disables it as it does any control, and `disabled:` styles it. Inside a label
-// with the `group/field-label` class, a choice drawn as a card, the label shows the
-// focus and the item draws no ring of its own.
+// it then disables it as it does any control, and `disabled:` styles it. The item draws
+// no focus of its own: it sits in a label, a choice drawn as a card, and the label does.
+// Its own outline is off all the same: without the class, the browser itself, or a host's
+// global focus rule, would draw a second outline.
 function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
   return (
     <RadioPrimitive.Root
@@ -40,8 +41,6 @@ function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
         "ktn-own",
         "peer relative flex aspect-square size-4 shrink-0 rounded-full border border-input shadow-xs transition-[color,box-shadow] outline-none after:absolute after:-inset-x-3 after:-inset-y-2 dark:bg-input/30",
         "data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary",
-        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-        "group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-input group-has-[:focus-visible]/field-label:data-checked:border-primary",
         "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,

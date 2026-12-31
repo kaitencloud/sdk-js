@@ -5,6 +5,18 @@ import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 /**
+ * The keyboard focus indicator of the styled components: a 2px outline in the ring colour, 2px off
+ * the control. Opaque, so that it reads against the surface around the control; set off it, so that
+ * a fill close to the ring colour does not swallow it; an outline, so that forced-colors mode shows
+ * it and a shadow of the host's leaves it alone. The solid line style is named because the width
+ * alone takes the style that a control's own "no outline" class has set, which is none. The
+ * billing-period card (through `:has()`) and the compact paywall (in `kaiten.css`) draw the same
+ * outline by hand.
+ */
+export const FOCUS_OUTLINE =
+  "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/**
  * Class composition, with Tailwind's conflicts resolved.
  *
  * `tailwind-merge` is the largest third-party item in a styled bundle — 28.9 KB

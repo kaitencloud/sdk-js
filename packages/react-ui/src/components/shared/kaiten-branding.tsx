@@ -5,7 +5,7 @@ import * as React from "react";
 
 import { useKaitenBranding, useLocalization } from "@kaitencloud/react";
 
-import { cn } from "../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../lib/utils.ts";
 import { KaitenLogoMark } from "./kaiten-logo.tsx";
 import { useOpensInNewTab } from "./new-tab-hint.ts";
 
@@ -85,7 +85,10 @@ export function KaitenBranding({
         rel="noreferrer"
         aria-label={localization.branding.poweredBy}
         aria-describedby={newTabHint}
-        className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium text-ktn-muted-foreground transition-colors hover:text-ktn-foreground"
+        className={cn(
+          "inline-flex items-center gap-2 rounded-xs whitespace-nowrap text-xs font-medium text-ktn-muted-foreground transition-colors hover:text-ktn-foreground",
+          FOCUS_OUTLINE,
+        )}
       >
         <span>{poweredByPrefix}</span>
         <KaitenLogoMark className="h-4 w-auto shrink-0" />

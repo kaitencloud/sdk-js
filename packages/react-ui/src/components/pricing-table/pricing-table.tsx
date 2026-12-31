@@ -7,7 +7,7 @@ import { useMergedAppearance } from "../../appearance/context.tsx";
 import { publishedPlans } from "../../lib/published-plans.ts";
 import { isProduction } from "../../lib/production.ts";
 import { safeHref } from "../../lib/safe-href.ts";
-import { cn } from "../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../lib/utils.ts";
 import {
   Card,
   CardContent,
@@ -551,7 +551,7 @@ function PricingTableView({
             <div
               role="radiogroup"
               aria-label={localization.pricingTable.billingInterval}
-              className="inline-flex items-center rounded-ktn-lg border border-ktn-border bg-ktn-card p-1"
+              className="inline-flex items-center gap-1 rounded-ktn-lg border border-ktn-border bg-ktn-card p-1"
             >
               <button
                 type="button"
@@ -559,6 +559,7 @@ function PricingTableView({
                 aria-checked={interval === "month"}
                 className={cn(
                   "rounded-ktn-md px-3 py-1.5 text-sm transition-colors",
+                  FOCUS_OUTLINE,
                   interval === "month"
                     ? "bg-ktn-primary text-ktn-primary-foreground"
                     : "text-ktn-muted-foreground",
@@ -573,6 +574,7 @@ function PricingTableView({
                 aria-checked={interval === "year"}
                 className={cn(
                   "rounded-ktn-md px-3 py-1.5 text-sm transition-colors",
+                  FOCUS_OUTLINE,
                   interval === "year"
                     ? "bg-ktn-primary text-ktn-primary-foreground"
                     : "text-ktn-muted-foreground",

@@ -18,6 +18,7 @@ import { Button } from "../../src/components/ui/button.tsx";
 import { Card, CardContent } from "../../src/components/ui/card.tsx";
 import { Input } from "../../src/components/ui/input.tsx";
 import { Separator } from "../../src/components/ui/separator.tsx";
+import { FOCUS_OUTLINE } from "../../src/lib/utils.ts";
 import { createStoryClient, scenarioPortalDefault, STORYBOOK_API_BASE } from "../kaiten-mock.tsx";
 import { PLAYGROUND_CSS } from "./styles.ts";
 import {
@@ -60,7 +61,8 @@ const HEX = /^#[0-9a-f]{6}$/i;
  */
 const SELECT_CLASS =
   "border-input bg-background h-9 w-full min-w-0 rounded-md border px-2 text-sm shadow-xs " +
-  "outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]";
+  "outline-none " +
+  FOCUS_OUTLINE;
 
 const LABEL_CLASS = "text-muted-foreground text-[11px] font-medium tracking-wide uppercase";
 

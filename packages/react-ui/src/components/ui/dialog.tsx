@@ -3,7 +3,7 @@
 
 import * as React from "react";
 
-import { cn } from "../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../lib/utils.ts";
 import { XIcon } from "../shared/icons.tsx";
 
 /**
@@ -188,7 +188,10 @@ export function Dialog({
             type="button"
             data-slot="dialog-close"
             onClick={requestClose}
-            className="ktn-own ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className={cn(
+              "ktn-own absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+              FOCUS_OUTLINE,
+            )}
           >
             <XIcon />
             <span className="sr-only">{closeLabel}</span>

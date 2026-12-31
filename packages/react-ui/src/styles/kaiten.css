@@ -162,7 +162,7 @@
    * rather than below it.
    */
   .kaiten :where(.ktn-own, .ktn-own *, .ktn-shell) {
-    @apply border-ktn-border outline-ktn-ring/50;
+    @apply border-ktn-border outline-ktn-ring;
   }
 
   /*
@@ -270,11 +270,12 @@
 /*
  * The focus ring, painted in the button's own gradient.
  *
- * `box-shadow` cannot hold a gradient, so the token ring is dropped here and the
- * indicator is drawn as a masked pseudo-element instead: a box inset by -5px whose
+ * An outline cannot hold a gradient, so the components' outline is dropped here and
+ * the indicator is drawn as a masked pseudo-element instead: a box inset by -5px whose
  * 3px padding band is kept and whose centre is punched out, leaving a 3px ring with
- * a 2px gap to the button. Specificity (0-3-0) is what retires the utility's ring at
- * 0-2-0 — the published stylesheet dissolves Tailwind's layers, so weight decides.
+ * a 2px gap to the button. This rule weighs what the utility it retires weighs (0-3-0)
+ * and comes after it, and the published stylesheet dissolves Tailwind's layers, so order
+ * decides; in Storybook, where the utilities keep their layer, it wins by being outside one.
  *
  * It derives from `--ktn-cta-fill`, scrim included, then LIFTS the result with a
  * flat white veil. WCAG 2.4.11 asks 3:1 between the focused and unfocused pixels;
@@ -298,7 +299,7 @@
  * `tests/cta-gradient-contrast.test.ts` pins all three.
  */
 .kaiten .ktn-cta-gradient:focus-visible {
-  box-shadow: none;
+  outline: none;
 }
 
 .kaiten .ktn-cta-gradient:focus-visible::after {
@@ -465,6 +466,17 @@
     height: 2rem;
     padding-inline: 0.75rem;
     overflow: hidden;
+  }
+
+  /*
+   * The gradient ring is a pseudo-element of the button, drawn outside its edge, and the rule above
+   * (the button's own `overflow: hidden`) clips it. Its outline is not clipped: here the call to
+   * action takes the outline of every other control. `:where()` keeps this rule at the weight of
+   * the one it overrules (0-3-0), so that a host's rule of that weight, loaded later, still wins.
+   */
+  .kaiten :where(.ktn-paywall-card [data-slot="card-footer"]) .ktn-cta-gradient:focus-visible {
+    outline: 2px solid var(--ktn-ring);
+    outline-offset: 2px;
   }
 
   /* The CTA's trailing arrow is decoration, and it is ~24px of a row this tight. */

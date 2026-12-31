@@ -144,7 +144,7 @@ in its own CSS, through the public `elements` slots where one reaches the part, 
 - **Shadows.** `KaitenVariables` has no shadow key, although the stylesheet has `--ktn-shadow-*`.
   Neo Brutalism is mostly its `4px 4px 0 0` offset shadow, so cards get it through `elements.card`
   and `elements.pricingCard` (`.themed-card`), and buttons through `[data-slot="button"]`.
-  A shadow of a button's own takes the focus ring (also a shadow) with it, which the CSS puts back.
+  The focus indicator is an outline, which a button's shadow leaves in place.
 - **Border width.** There is no key and no token for it. Neo Brutalism's 2px borders come from the
   same classes and rules, and from one custom property of the storefront's.
 - **`elements.button` does nothing.** It is declared, and no component reads it: the same for
@@ -785,8 +785,9 @@ a script, and the live project reads them.
     visitor asked to make an account, and a block that fits its screen from 1280px down to 320px.
   - `theme.spec.ts` is the colour mode and the theme: System following the operating system, a
     choice kept across a reload and applied before the first paint, Claude's and Neo Brutalism's
-    values on the page and on the components in Light and in Dark, going back to Kaiten, and a header
-    and pages that do not scroll sideways at 380 and 320px with any theme.
+    values on the page and on the components in Light and in Dark, the outline of a focused button in
+    Neo Brutalism, going back to Kaiten, and a header and pages that do not scroll sideways at 380 and
+    320px with any theme.
 - **`live`**, `live.spec.ts`, against your Kaiten. It is skipped without the variables below, and
   fails if only some are set. It subscribes the instance it is given, to a free plan, so the instance
   must have no subscription: a new one for each run.

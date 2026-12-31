@@ -34,6 +34,12 @@
 //     put it over a card or popover instead, so both surfaces are tried and the
 //     WORSE ratio is the one enforced. That is deliberately conservative: a
 //     component may legitimately be placed on either surface.
+//
+// The focus indicators are held to a floor of their own, 3:1. Every ring or outline token that a
+// focus variant names (`focus:`, `focus-visible:`, `has-focus-visible:`, `has-[:focus-visible]:`
+// and the like) is composited, with its strength, over each surface a control sits on. The
+// components' files are read whole, comments included; an indicator that `src/styles/kaiten.css`
+// draws is not seen here.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -202,6 +208,63 @@ for (const file of walk(sourceDir)) {
       if (!found.has(key)) found.set(key, { ...pair, file: relative(repoRoot, file) });
     }
   }
+}
+
+// ------------------------------------------------------------ focus indicators
+
+// WCAG 1.4.11: what shows where the keyboard is reads at 3:1 against the surface around the control.
+const NON_TEXT = 3;
+const FOCUS_SURFACES = ["background", "card", "popover", "muted", "destructive-subtle"];
+// Read from the whole file, not literal by literal: CLASS_STRING ends a literal at the quotes of
+// `[class*='size-']`, which the button's class list holds in its middle.
+const FOCUS_INDICATOR = new RegExp(
+  String.raw`([^\s"'\x60]*:)!?(ring|outline)-(?:ktn-)?(${alternatives})(?:/([^\s"'\x60]+))?(?![\w-])`,
+  "g",
+);
+// `50`, `[50%]` or `[0.5]` as a fraction. A strength this cannot read, a variable's, counts as none.
+const strengthOf = (alpha = "100") => {
+  const [, value, unit] = /^\[?([\d.]+)(%?)\]?!?[),;:]*$/.exec(alpha) ?? [null, "0", ""];
+  return alpha.startsWith("[") && !unit ? Number(value) : Number(value) / 100;
+};
+
+const weakIndicators = new Set();
+let indicators = 0;
+for (const file of walk(sourceDir)) {
+  if (file.includes(".stories.")) continue;
+  for (const match of readFileSync(file, "utf8").matchAll(FOCUS_INDICATOR)) {
+    const [utility, variants, , token, alpha] = match;
+    if (!variants.includes("focus")) continue;
+    indicators += 1;
+    for (const theme of THEMES) {
+      if (variants.includes("dark:") && theme.name !== "dark") continue;
+      const colour = theme.tokens.get(token) ?? LITERAL_COLORS[token];
+      for (const name of FOCUS_SURFACES) {
+        const surface = theme.tokens.get(name);
+        if (!colour || !surface) continue;
+        const drawn = composite(colour, surface, strengthOf(alpha));
+        const ratio = contrastRatio(drawn, surface);
+        if (ratio >= NON_TEXT) continue;
+        weakIndicators.add(
+          `  ${theme.name.padEnd(5)} ${utility} on ${name}  ${ratio.toFixed(2)}:1\n` +
+            `      used in ${relative(repoRoot, file)}`,
+        );
+      }
+    }
+  }
+}
+
+// An exit code rather than an exit: the text pairs below are reported in the same run.
+if (weakIndicators.size > 0) {
+  console.error(
+    `✗ focus indicators below WCAG ${NON_TEXT}:1, ${weakIndicators.size} case(s)\n\n` +
+      [...weakIndicators].join("\n") +
+      `\n\nUse FOCUS_OUTLINE of packages/react-ui/src/lib/utils.ts, or a ring colour at full strength.`,
+  );
+  process.exitCode = 1;
+} else {
+  console.log(
+    `✓ ${indicators} focus indicator class(es) meet WCAG ${NON_TEXT}:1 on ${FOCUS_SURFACES.join(", ")}`,
+  );
 }
 
 // ------------------------------------------------------------------- the check
