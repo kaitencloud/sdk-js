@@ -203,6 +203,32 @@ set `KAITEN_GRAPHQL_SCHEMA` to a schema file, or `KAITEN_PATH` to a checkout of 
 and run `pnpm run sync-graphql-schema`: `vp run` hides these variables from the scripts
 and would fetch the published contract in their place.
 
+### The sync pull request
+
+Every day, and when it is dispatched, the Sync contracts workflow
+(`.github/workflows/sync-contracts.yml`) compares both snapshots with the published
+contracts. When one is behind, it runs the commands above, writes a changeset and
+opens a pull request from `automation/sync-contracts`, as the `kaiten-release` GitHub
+App, so that CI runs on it. When both match it does nothing, and a contract it cannot
+fetch fails the run.
+
+That pull request may be red, and it is for a person to finish, with commits on its
+branch:
+
+- rewrite the changeset, whose text is generated, and check its bump, always written
+  as `minor`;
+- update the tests that hold the contract: `packages/server/tests/webhooks.billing.test.ts`
+  counts the webhook events;
+- when the pull request says that the shipped GraphQL operations no longer validate,
+  update `packages/client/src/graphql/documents.ts` and regenerate the GraphQL code.
+
+While the branch holds only the workflow's commits, a newer contract replaces it, and
+the text of the pull request with it. Once a person has committed on it, amended it or
+merged `main` into it, the workflow leaves it alone: if the contract moves again before
+the merge, the run fails and says so, and the sync is finished by hand with the commands
+above. While a contract is behind, a pull request closed without merging comes back at
+the next run.
+
 ### Coordinated, unpublished API changes
 
 A feature PR can validate against a companion Kaiten commit **without publishing**
