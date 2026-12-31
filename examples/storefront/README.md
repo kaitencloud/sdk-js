@@ -105,9 +105,13 @@ comes from somewhere else has to be validated before it goes through `page-css.t
 The values are kept as exported. The few that fail WCAG AA (4.5:1) for text are changed as a listed
 override next to the export (`claudeOverrides`, `neoBrutalismOverrides`), applied to a copy: an
 override states the value it replaces and throws if the export no longer holds it. A button label
-stays white on the brand fill, so it is the fill that gives way, by the smallest darkening that
-reaches 4.5:1 (the channels move toward black in steps of 0.5%, so hue and saturation are kept).
-`tests/themes.test.ts` holds that the failing pairs of each export are exactly the ones below.
+stays white on the brand fill, so it is the fill that gives way, by the least change that reaches
+4.5:1 (the channels move toward black, or toward white, in steps of 0.5%). On hover, two buttons keep
+the text of the surface under them instead of a label of their own: a ghost button, which takes the
+accent, and an outline button, which takes the secondary fill in Light and `--input` at half strength
+in Dark. The accent has to read under that text and under its own foreground, one black and the other
+white, so it gets a little lighter in Light and darker in Dark. `tests/themes.test.ts` holds that what
+fails in each export is exactly what the overrides below fix, and that each is the first step that does.
 
 | Theme         | Mode  | Token              | Exported  | Used      | Contrast, before to after                                             |
 | ------------- | ----- | ------------------ | --------- | --------- | --------------------------------------------------------------------- |
@@ -116,9 +120,16 @@ reaches 4.5:1 (the channels move toward black in steps of 0.5%, so hue and satur
 | Claude        | Dark  | `primary`          | `#d97757` | `#b06046` | 3.12 to 4.56 under the white label                                    |
 | Claude        | Dark  | `destructive`      | `#ef4444` | `#d73d3d` | 3.76 to 4.54 under the white label                                    |
 | Neo Brutalism | Light | `primary`          | `#ff3333` | `#e22d2d` | 3.64 to 4.52 under the white label                                    |
+| Neo Brutalism | Light | `accent`           | `#0066ff` | `#066aff` | 4.34 to 4.51 under the black text of a ghost button                   |
+| Neo Brutalism | Dark  | `accent`           | `#3399ff` | `#2878c8` | 2.94 to 4.55 under the white text of a ghost button                   |
+| Neo Brutalism | Dark  | `input`            | `#ffffff` | `#b9b9b9` | 2.85 to 4.54 under a hovered outline button's white text, on a card   |
 
-Every other pair that the components draw (primary, destructive, secondary, accent, popover, card and
-page, muted text on the page and on the card, and each hover) reads at 4.5:1 or more in both modes.
+With them, every pair the test lists reads at 4.5:1 or more in both modes: primary, destructive,
+secondary, accent, popover, card and page under their own text, muted text on the page, on a card and
+on the muted fill, the hover of the four fills under their label, and the hover of a ghost and of an
+outline button on the page and on a card.
+The last override also turns the edges of Neo Brutalism's Dark fields, outline buttons and unchecked
+radio buttons from white to a light grey, 6.44:1 on a card, and darkens the fill they have at rest.
 Two things the 4.5:1 rule does not cover were left as exported: the `input` borders of Claude are
 2.02:1 (Light) and 1.90:1 (Dark) against the page, under the 3:1 that WCAG asks of a control's edge,
 and Neo Brutalism's shadows are black, so they do not show on its black Dark page. The thickness of
@@ -131,8 +142,8 @@ DM Sans and Space Mono, which Neo Brutalism names, are not loaded: the storefron
 and no dependency, so both fall back to the system sans and monospace stacks.
 
 To add a theme: paste its export into a file of `src/themes` in the same shape, add it to
-`palettes.ts` and to the list in the inline script of `index.html`, and run `vp test`: the contrast
-tests name each pair that needs an override.
+`palettes.ts`, to the list in the inline script of `index.html` and to `THEMES` in
+`tests/themes.test.ts`, and run `vp test`: the contrast tests name each pair that needs an override.
 
 ### What the `appearance` API could not express
 

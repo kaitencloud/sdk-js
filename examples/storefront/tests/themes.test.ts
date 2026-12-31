@@ -61,15 +61,38 @@ const PAIRS: ReadonlyArray<readonly [ShadcnToken, ShadcnToken]> = [
   ["muted", "muted-foreground"],
   ["background", "muted-foreground"],
   ["card", "muted-foreground"],
+  // A ghost button keeps the text of its surface on the accent, the fill of its hover.
+  ["accent", "foreground"],
+  ["accent", "card-foreground"],
 ];
 
-/** The pairs that read under `minimum`:1, as `mode: surface/text`. */
+/**
+ * What an outline button is filled with under the pointer, as the components' stylesheet has it: the
+ * secondary fill in Light, and in Dark `--input` at half strength over the surface. Its text is the
+ * surface's.
+ */
+function outlineHover(theme: ShadcnTheme, mode: "light" | "dark", surface: "background" | "card") {
+  const tokens = theme[mode];
+  return mode === "light" ? tokens.secondary! : mix(tokens[surface]!, tokens.input!, 0.5);
+}
+
+/** What reads under `minimum`:1: `mode: surface/text`, or `mode: outline hover on surface`. */
 function failing(theme: ShadcnTheme, minimum = 4.5): string[] {
-  return MODES.flatMap((mode) =>
-    PAIRS.filter(
-      ([surface, text]) => contrastRatio(theme[mode][surface]!, theme[mode][text]!) < minimum,
-    ).map(([surface, text]) => `${mode}: ${surface}/${text}`),
-  );
+  return MODES.flatMap((mode) => {
+    const under = (fill: string, text: ShadcnToken) =>
+      contrastRatio(fill, theme[mode][text]!) < minimum;
+    const pairs = PAIRS.filter(([surface, text]) => under(theme[mode][surface]!, text));
+    const outlines = (["background", "card"] as const).filter((surface) =>
+      under(
+        outlineHover(theme, mode, surface),
+        surface === "card" ? "card-foreground" : "foreground",
+      ),
+    );
+    return [
+      ...pairs.map(([surface, text]) => `${mode}: ${surface}/${text}`),
+      ...outlines.map((surface) => `${mode}: outline hover on ${surface}`),
+    ];
+  });
 }
 
 describe("color", () => {
@@ -94,11 +117,11 @@ describe("color", () => {
 
   it("leaves a colour that already reads, and darkens one that does not by the least step", () => {
     expect(legible("#6a6965", ["#ffffff"])).toBe("#6a6965");
-    const darker = legible("#c96442", ["#ffffff"]);
+    const darker = legible("#3399ff", ["#ffffff"]);
     expect(contrastRatio(darker, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     // The same search, written out: the first step of 0.5% toward black that reads, and the one
     // before it, which does not.
-    const steps = Array.from({ length: 201 }, (_, k) => mix("#c96442", "#000000", k * 0.005));
+    const steps = Array.from({ length: 201 }, (_, k) => mix("#3399ff", "#000000", k * 0.005));
     const first = steps.findIndex((candidate) => contrastRatio(candidate, "#ffffff") >= 4.5);
     expect(darker).toBe(steps[first]);
     expect(contrastRatio(steps[first - 1]!, "#ffffff")).toBeLessThan(4.5);
@@ -142,7 +165,15 @@ describe("the two themes as exported", () => {
       "dark: primary/primary-foreground",
       "dark: destructive/destructive-foreground",
     ]);
-    expect(failing(neoBrutalismExport)).toEqual(["light: primary/primary-foreground"]);
+    expect(failing(neoBrutalismExport)).toEqual([
+      "light: primary/primary-foreground",
+      "light: accent/foreground",
+      "light: accent/card-foreground",
+      "dark: accent/foreground",
+      "dark: accent/card-foreground",
+      "dark: outline hover on background",
+      "dark: outline hover on card",
+    ]);
   });
 });
 
@@ -166,23 +197,20 @@ describe("overrides", () => {
     expect(() => applyOverrides(claudeExport, [stale])).toThrow(/expects #000000/);
   });
 
-  for (const { name, exported, overrides } of THEMES) {
-    for (const override of overrides) {
-      it(`${name}, ${override.mode} ${override.token}: ${override.from} to ${override.to}, the least darkening that reads`, () => {
-        const { mode, token, from, to } = override;
+  for (const { name, exported, adjusted, overrides } of THEMES) {
+    for (const { mode, token, from, to } of overrides) {
+      it(`${name}, ${mode} ${token}: ${from} to ${to}, the least change that reads`, () => {
         expect(exported[mode][token]).toBe(from);
-        // The surfaces the value is read on: a fill under its label, text on its backgrounds.
-        const against =
-          token === "muted-foreground"
-            ? [exported[mode].background!, exported[mode].card!, exported[mode].muted!]
-            : [exported[mode][`${token}-foreground` as ShadcnToken]!];
-        expect(Math.min(...against.map((surface) => contrastRatio(from, surface)))).toBeLessThan(
-          4.5,
+        // Steps of 0.5% from the exported value, toward black and toward white: the first that leaves
+        // nothing failing in the theme, but for what no step of this value mends (another override's).
+        const steps = Array.from({ length: 201 }, (_, k) => k * 0.005).flatMap((amount) =>
+          ["#000000", "#ffffff"].map((pole) => mix(from, pole, amount)),
         );
-        expect(
-          Math.min(...against.map((surface) => contrastRatio(to, surface))),
-        ).toBeGreaterThanOrEqual(4.5);
-        expect(legible(from, against)).toBe(to);
+        const left = steps.map((value) =>
+          failing({ ...adjusted, [mode]: { ...adjusted[mode], [token]: value } }),
+        );
+        const others = left[0]!.filter((pair) => left.every((pairs) => pairs.includes(pair)));
+        expect(steps[left.findIndex((pairs) => pairs.length === others.length)]).toBe(to);
       });
     }
   }

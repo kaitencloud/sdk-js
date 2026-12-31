@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The "Neo Brutalism" theme of tweakcn.com, as exported (`:root` is `light`, `.dark` is `dark`),
-// with the storefront's one adjustment listed under the export and never written into it.
+// with the storefront's adjustments listed under the export and never written into it.
 
 import { applyOverrides, type Override, type ShadcnTheme } from "./shadcn.ts";
 
@@ -21,7 +21,7 @@ export const neoBrutalismExport = {
     "secondary-foreground": "#000000",
     muted: "#f0f0f0",
     "muted-foreground": "#333333",
-    accent: "#0066ff",
+    accent: "#0066ff", // overridden below, contrast
     "accent-foreground": "#ffffff",
     destructive: "#000000",
     "destructive-foreground": "#ffffff",
@@ -75,12 +75,12 @@ export const neoBrutalismExport = {
     "secondary-foreground": "#000000",
     muted: "#1a1a1a",
     "muted-foreground": "#cccccc",
-    accent: "#3399ff",
+    accent: "#3399ff", // overridden below, contrast
     "accent-foreground": "#000000",
     destructive: "#ffffff",
     "destructive-foreground": "#000000",
     border: "#ffffff",
-    input: "#ffffff",
+    input: "#ffffff", // overridden below, contrast
     ring: "#ff6666",
     "chart-1": "#ff6666",
     "chart-2": "#ffff33",
@@ -117,9 +117,11 @@ export const neoBrutalismExport = {
 } satisfies ShadcnTheme;
 
 /**
- * Where the export fails WCAG AA (4.5:1) for text, and what the storefront uses instead: the smallest
- * darkening of the fill that reaches 4.5:1 under its white label (see `claudeOverrides`). Every other
- * pair of this theme meets it as exported.
+ * Where the export fails WCAG AA (4.5:1) for text, and what the storefront uses instead: the least
+ * change of a value that reaches 4.5:1, in the steps of `claudeOverrides`, toward black or toward
+ * white. The accent is also under the text a ghost button keeps on hover, black in Light and white
+ * in Dark, so it has to read under that text and under its own foreground. `--input` fills an
+ * outline button in Dark, at half strength on hover.
  */
 export const neoBrutalismOverrides: readonly Override[] = [
   {
@@ -128,6 +130,28 @@ export const neoBrutalismOverrides: readonly Override[] = [
     from: "#ff3333",
     to: "#e22d2d",
     reason: "White on #ff3333 is 3.64:1. #e22d2d gives 4.52:1.",
+  },
+  {
+    mode: "light",
+    token: "accent",
+    from: "#0066ff",
+    to: "#066aff",
+    reason: "Black, the text a ghost button keeps, is 4.34:1 on #0066ff. #066aff gives 4.51:1.",
+  },
+  {
+    mode: "dark",
+    token: "accent",
+    from: "#3399ff",
+    to: "#2878c8",
+    reason: "White, the text a ghost button keeps, is 2.94:1 on #3399ff. #2878c8 gives 4.55:1.",
+  },
+  {
+    mode: "dark",
+    token: "input",
+    from: "#ffffff",
+    to: "#b9b9b9",
+    reason:
+      "White on an outline button hovered on a card (--input at half strength) is 2.85:1 with #ffffff. #b9b9b9 gives 4.54:1.",
   },
 ];
 
