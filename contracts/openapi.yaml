@@ -1339,6 +1339,15 @@ components:
         connected:
           description: Whether it is set up for the organization; NOOP always is
           type: boolean
+        connectionKind:
+          description: "How the connection was made: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when not connected, and for NOOP; OAUTH while connectionLost"
+          enum:
+            - KEY
+            - OAUTH
+          type: string
+        connectionLost:
+          description: "True when the OAuth connection was lost (a refresh refused, the authorization withdrawn): connected is false, and the organization must connect again. Absent otherwise"
+          type: boolean
         kind:
           enum:
             - NOOP
@@ -1349,6 +1358,9 @@ components:
           type:
             - boolean
             - "null"
+        oauth:
+          $ref: "#/components/schemas/ProviderOAuth"
+          description: The modes in which this deployment offers to connect the provider through OAuth. Absent when it offers none, as on Community and self-hosted
         unavailableReason:
           description: Why it is not available; null when it is, and when the licensing authority cannot answer
           enum:
@@ -2832,6 +2844,12 @@ components:
           description: "With via checkout_session: the session"
           format: uuid
           type: string
+        connectionKind:
+          description: "How it was connected: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when the settings do not tell"
+          enum:
+            - KEY
+            - OAUTH
+          type: string
         connectorName:
           description: The connector that configures it
           examples:
@@ -2861,6 +2879,56 @@ components:
         - livemode
       type: object
       x-kaiten-payload: "#/components/schemas/Connection"
+    ConnectionLostDelivered:
+      additionalProperties: false
+      properties:
+        checkoutSessionId:
+          description: "With via checkout_session: the session"
+          format: uuid
+          type: string
+        connectionKind:
+          description: Only an OAuth connection is lost
+          enum:
+            - OAUTH
+          type: string
+        connectorName:
+          description: The connector that configures it
+          examples:
+            - kaiten.integration.billing.stripe
+          type: string
+        customerSessionId:
+          description: "With via customer_session: the session"
+          format: uuid
+          type: string
+        livemode:
+          description: Whether the connection reached the provider's live account rather than a test one
+          type: boolean
+        providerKind:
+          description: The payment provider
+          enum:
+            - STRIPE
+          type: string
+        reason:
+          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn"
+          enum:
+            - REFRESH_REFUSED
+            - TOKEN_NOT_SAVED
+            - APP_UNINSTALLED
+          type: string
+        via:
+          description: "customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise"
+          enum:
+            - customer_session
+            - checkout_session
+          type: string
+      required:
+        - providerKind
+        - connectorName
+        - livemode
+        - connectionKind
+        - reason
+      type: object
+      x-kaiten-payload: "#/components/schemas/ConnectionLost"
     Connector:
       additionalProperties: false
       properties:
@@ -2913,6 +2981,44 @@ components:
       required:
         - connectorName
         - activatedAt
+      type: object
+    ConnectorOAuth:
+      additionalProperties: false
+      properties:
+        accountId:
+          description: The provider account
+          examples:
+            - acct_1Nv0FGQ9RKHgCVdK
+          type: string
+        connectedAt:
+          description: When the organization connected it
+          format: date-time
+          type: string
+        livemode:
+          description: Whether the connection reaches the provider's live account rather than a test one
+          type: boolean
+        lostAt:
+          description: When it was lost. Absent while it is ACTIVE.
+          format: date-time
+          type: string
+        lostReason:
+          description: "Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn. Absent while it is ACTIVE."
+          enum:
+            - REFRESH_REFUSED
+            - TOKEN_NOT_SAVED
+            - APP_UNINSTALLED
+          type: string
+        status:
+          description: "LOST: no credential Kaiten holds reaches the account any more; the organization must connect again"
+          enum:
+            - ACTIVE
+            - LOST
+          type: string
+      required:
+        - status
+        - accountId
+        - livemode
+        - connectedAt
       type: object
     ConnectorSettings:
       additionalProperties: false
@@ -2979,6 +3085,9 @@ components:
         entitled:
           description: Whether this organization's license includes the connector. True for an ungated connector.
           type: boolean
+        oauth:
+          $ref: "#/components/schemas/ConnectorOAuth"
+          description: The organization's OAuth connection to the connector's provider. Absent when it has none.
         version:
           description: Registered connector version. Absent when the connector is not available.
           examples:
@@ -13815,6 +13924,17 @@ components:
         - items
         - limit
       type: object
+    ProviderOAuth:
+      additionalProperties: false
+      properties:
+        live:
+          type: boolean
+        test:
+          type: boolean
+      required:
+        - live
+        - test
+      type: object
     ProviderRecord:
       additionalProperties: false
       properties:
@@ -19197,7 +19317,7 @@ info:
     name: Kaiten Team
   description: A RESTFul API for managing Kaiten features.
   title: Kaiten API
-  version: 5.0.0
+  version: 5.1.1
 openapi: 3.1.0
 paths:
   /addon-families:
@@ -34201,7 +34321,7 @@ paths:
         - public
   /public/checkout-sessions/{sessionId}/confirm:
     post:
-      description: "Completes the session when nothing has to be captured -- a FREE plan, a trial on a plan that needs no payment method, nothing due -- creating the customer, the instance and the subscription in one transaction: status=completed. Otherwise answers status=requires_payment_method with a hosted setup page, keeps the ksc_ across its redirect, and completes on the next confirm: awaiting_payment while the first invoice is charged, completed once paid. No body. 403 .AnonymousCheckoutDisabled; 409 .SessionClosed (errors[0].value.status), .DueTodayChanged, .EntitlementLimitReached; 422 .PriceNotPublic, .AddonNotPublic, .FallbackRequired, .ProviderCannotCapturePayment, .VoucherInvalid; 429 .RateLimited (Retry-After): 30 confirms per 10 minutes per visitor address, 1,000 an hour per key; 503 .ProviderUnavailable (Retry-After), Entitlement.VerificationUnavailable."
+      description: "Completes the session when nothing has to be captured -- a FREE plan, a trial on a plan that needs no payment method, nothing due -- creating the customer, the instance and the subscription in one transaction: status=completed. Otherwise answers status=requires_payment_method with a hosted setup page, keeps the ksc_ across its redirect, and completes on the next confirm: awaiting_payment while the first invoice is charged, completed once paid. No body. 403 .AnonymousCheckoutDisabled; 409 .SessionClosed (errors[0].value.status), .DueTodayChanged, .EntitlementLimitReached, .OwnerLimitReached (three existing or pending Starter organizations for the same owner email); 422 .PriceNotPublic, .AddonNotPublic, .FallbackRequired, .ProviderCannotCapturePayment, .VoucherInvalid; 429 .RateLimited (Retry-After): 30 confirms per 10 minutes per visitor address, 1,000 an hour per key; 503 .ProviderUnavailable (Retry-After), Entitlement.VerificationUnavailable."
       operationId: confirmCheckoutSession
       parameters:
         - description: The session the ksc_ was minted for; another one answers 401
@@ -38840,6 +38960,47 @@ webhooks:
         "200":
           description: Webhook processed successfully
       summary: Billing Provider Connected Webhook
+      tags:
+        - webhooks
+        - billing
+  com.kaiten.billing_provider.v1.connection_lost:
+    post:
+      description: "Triggered when an organization's OAuth connection to a payment provider stops working, where the deployment offers one: nothing is pushed to the provider or read from it until the organization connects it again. The connector stays activated."
+      operationId: onBillingProviderConnectionLost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                data:
+                  $ref: "#/components/schemas/ConnectionLostDelivered"
+                headers:
+                  $ref: "#/components/schemas/EventHeaders"
+                name:
+                  description: Event name
+                  enum:
+                    - BILLING_PROVIDER_CONNECTION_LOST
+                  examples:
+                    - BILLING_PROVIDER_CONNECTION_LOST
+                  type: string
+                type:
+                  description: Event type
+                  enum:
+                    - com.kaiten.billing_provider.v1.connection_lost
+                  examples:
+                    - com.kaiten.billing_provider.v1.connection_lost
+                  type: string
+              required:
+                - name
+                - type
+                - data
+              type: object
+        required: true
+      responses:
+        "200":
+          description: Webhook processed successfully
+      summary: Billing Provider Connection Lost Webhook
       tags:
         - webhooks
         - billing
