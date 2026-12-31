@@ -18,8 +18,9 @@ import {
  * client threw. The error itself stays on the hook's `error`: this is the part of it a component
  * chooses its message by, without matching a code string.
  *
- * Nothing in it says anything about the visitor's e-mail, and a voucher code is refused the same
- * way for every reason, as everywhere else.
+ * Nothing in it says anything about the visitor's e-mail, short of `owner_limit_reached`, which the
+ * API answers for the address itself; and a voucher code is refused the same way for every reason,
+ * as everywhere else.
  */
 export type AnonymousCheckoutProblem =
   /** The Turnstile token was refused: invalid, expired, already used, or from another site. The visitor passes the check again. */
@@ -51,6 +52,12 @@ export type AnonymousCheckoutProblem =
   | { kind: "invalid_email" }
   /** The vendor cannot take another customer or instance: its quota is reached. */
   | { kind: "quota_reached" }
+  /**
+   * The e-mail address already owns as many organizations on this plan as one address may: Kaiten
+   * limits its own free Starter plan so, from 26.12.3 on. Trying again cannot help: the visitor
+   * uses an organization they have, or contacts the vendor.
+   */
+  | { kind: "owner_limit_reached" }
   /** The session is closed already; `status` says how (`COMPLETED`, `ABANDONED`, `EXPIRED`). */
   | { kind: "session_closed"; status: string | null }
   /** This browser holds no token for the session, or the API refused it: the session may have completed meanwhile. */
@@ -155,6 +162,7 @@ export function anonymousCheckoutProblem(
   if (refusedAs(error, 422, ".VoucherInvalid")) return { kind: "voucher_invalid" };
   if (refusedAs(error, 422, ".InvalidEmail")) return { kind: "invalid_email" };
   if (refusedAs(error, 409, ".EntitlementLimitReached")) return { kind: "quota_reached" };
+  if (refusedAs(error, 409, ".OwnerLimitReached")) return { kind: "owner_limit_reached" };
   if (
     error.status === 503 &&
     (error.code === "Entitlement.VerificationUnavailable" ||

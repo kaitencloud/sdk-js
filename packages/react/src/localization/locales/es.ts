@@ -309,6 +309,8 @@ export const es: KaitenLocalization = {
     completingAdvice: "Mantenga esta página abierta y no empiece otro pedido.",
     completionPending:
       "La finalización de su pedido está tardando más de lo habitual. Puede que ya esté pagado: contáctenos antes de empezar otro pedido. Lo comprobaremos de nuevo cuando vuelva a esta ventana.",
+    ownerLimitReached:
+      "Esta dirección de correo no puede crear otra organización con este plan. Use una organización existente o contáctenos.",
   },
   subscription: {
     trial: "Prueba",

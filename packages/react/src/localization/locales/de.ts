@@ -318,6 +318,8 @@ export const de: KaitenLocalization = {
     completingAdvice: "Lassen Sie diese Seite geöffnet und beginnen Sie keinen weiteren Abschluss.",
     completionPending:
       "Ihre Bestellung braucht länger als üblich, um abgeschlossen zu werden. Möglicherweise ist sie bereits bezahlt: Kontaktieren Sie uns, bevor Sie einen weiteren Abschluss beginnen. Wir prüfen erneut, wenn Sie zu diesem Fenster zurückkehren.",
+    ownerLimitReached:
+      "Mit dieser E-Mail-Adresse kann in diesem Tarif keine weitere Organisation erstellt werden. Verwenden Sie eine bestehende Organisation oder kontaktieren Sie uns.",
   },
   subscription: {
     trial: "Testphase",

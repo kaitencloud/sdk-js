@@ -259,6 +259,10 @@ const STORIES: Array<{ name: string; storyId: string }> = [
     storyId: "flows-anonymouscheckoutflow--quota-reached",
   },
   {
+    name: "anonymous-checkout-flow (owner-limit-reached)",
+    storyId: "flows-anonymouscheckoutflow--owner-limit-reached",
+  },
+  {
     name: "anonymous-checkout-flow (with-a-name)",
     storyId: "flows-anonymouscheckoutflow--with-a-name",
   },
