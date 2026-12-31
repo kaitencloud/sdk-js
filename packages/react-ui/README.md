@@ -481,7 +481,10 @@ vp run test:visual:report
 ```
 
 `scripts/serve-storybook.mjs` serves `storybook-static/` over loopback while
-the tests run. Playwright's `webServer` config boots it automatically.
+the tests run. Playwright's `webServer` config boots it automatically. Each run of
+the visual or the layout suite (`vp run test:layout`) starts its own server, on a
+free port the system gives: it never measures a Storybook that was already
+running, and two checkouts can test at once.
 
 ### Updating the committed baselines
 
