@@ -1,5 +1,19 @@
 # @kaitencloud/react
 
+## 2.2.0
+
+### Minor Changes
+
+- [#112](https://github.com/kaitencloud/sdk-js/pull/112) [`6b8541f`](https://github.com/kaitencloud/sdk-js/commit/6b8541f7171d5712f7e6bde5188288e4f573905c) Thanks [@Lleios](https://github.com/Lleios)! - `useAnonymousCheckout` names one more refusal. A confirm refused with 409 `ConfirmCheckoutSession.OwnerLimitReached`, which Kaiten answers from 26.12.3 on when the email address already owns as many organizations on its free Starter plan as one address may, is now the `problem` `owner_limit_reached`. It was `other` until then, whose usual message asks to try again, which cannot help: the visitor uses an organization they already have, or contacts the vendor.
+
+  - A new member of `AnonymousCheckoutProblem` is a minor change, by the rule STABILITY.md sets for the unions that grow: it comes out of `other`, so a host that handles `other`, or keeps a `default` branch, goes on as before. A `switch` that ends in an exhaustiveness check has one more case to handle.
+  - `KaitenAnonymousCheckoutWords` gains the optional `ownerLimitReached`, which the French, German and Spanish packs carry.
+
+### Patch Changes
+
+- Updated dependencies [[`de7336e`](https://github.com/kaitencloud/sdk-js/commit/de7336e7b4020818dfa2c1f4c1b4ffb2b5eaa7b7)]:
+  - @kaitencloud/client@2.3.0
+
 ## 2.1.0
 
 ### Minor Changes
