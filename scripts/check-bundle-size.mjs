@@ -494,7 +494,9 @@ const SCENARIOS = [
     // scenario. The budget rises by as much.
     // Measured at 71 398 bytes, up from 71 041: the snapshot's effective set, as in the
     // first scenario. The budget rises by as much.
-    budgetGzip: 74_700,
+    // Measured at 75 187 bytes, up from 74 259: Base UI 1.10, whose radio group
+    // draws the billing periods. The budget rises by 950.
+    budgetGzip: 75_650,
   },
   {
     // What a host that sells to visitors ships: the flow, the hook it is made of with the loader of
@@ -533,7 +535,8 @@ const SCENARIOS = [
     // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 250.
     name: "react-ui · AnonymousCheckoutFlow + KaitenProvider + KaitenStyleRoot",
     code: `import { AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot } from "@kaitencloud/react-ui"; console.log(AnonymousCheckoutFlow, KaitenProvider, KaitenStyleRoot);`,
-    budgetGzip: 78_200,
+    // Measured at 79 039 bytes, up from 78 031: Base UI 1.10, as in the checkout. The budget rises by 1050.
+    budgetGzip: 79_250,
   },
   {
     // What a host that shows a customer how they pay ships: the card, the billing hooks that add or
@@ -716,7 +719,8 @@ const SCENARIOS = [
     // react-ui scenario carries (each grew by 155 to 211 bytes). The budget rises by 200.
     name: "react-ui · everything",
     code: `import * as all from "@kaitencloud/react-ui"; console.log(all);`,
-    budgetGzip: 124_800,
+    // Measured at 125 570 bytes, up from 124 611: Base UI 1.10, as in the checkout. The budget rises by 1000.
+    budgetGzip: 125_800,
   },
   {
     // Measured at 16 804 bytes, up from 16 275: per-resource usage, as in the first
