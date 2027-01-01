@@ -3,11 +3,11 @@
 
 import { defineConfig } from "vite-plus";
 
-import { tsgoPath } from "../../scripts/tsgo-path.mjs";
+import { tsgoModuleUrl } from "../../scripts/tsgo-path.mjs";
 
 export default defineConfig({
   pack: {
-    dts: { generator: "tsgo", tsgo: { path: tsgoPath } },
+    dts: { generator: "tsgo", tsgo: { moduleUrl: tsgoModuleUrl } },
     // tsdown's default, spelled out so that `vp migrate` leaves it alone.
     deps: { resolveDepSubpath: false },
     exports: true,

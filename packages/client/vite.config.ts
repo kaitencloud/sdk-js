@@ -3,7 +3,7 @@
 
 import { defineConfig } from "vite-plus";
 
-import { tsgoPath } from "../../scripts/tsgo-path.mjs";
+import { tsgoModuleUrl } from "../../scripts/tsgo-path.mjs";
 
 export default defineConfig({
   pack: {
@@ -21,7 +21,7 @@ export default defineConfig({
       // This package installs TypeScript 6 for openapi-ts, which drives the JS
       // compiler API. Its declarations still come from TypeScript 7's tsgo.
       generator: "tsgo",
-      tsgo: { path: tsgoPath },
+      tsgo: { moduleUrl: tsgoModuleUrl },
     },
     // tsdown's default, spelled out so that `vp migrate` leaves it alone: the
     // migration writes `resolveDepSubpath: true` into any pack config that omits
