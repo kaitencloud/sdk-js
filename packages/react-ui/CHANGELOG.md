@@ -1,5 +1,19 @@
 # @kaitencloud/react-ui
 
+## 2.3.0
+
+### Minor Changes
+
+- [#112](https://github.com/kaitencloud/sdk-js/pull/112) [`6b8541f`](https://github.com/kaitencloud/sdk-js/commit/6b8541f7171d5712f7e6bde5188288e4f573905c) Thanks [@Lleios](https://github.com/Lleios)! - `AnonymousCheckoutFlow` says what the refusal `owner_limit_reached` of `useAnonymousCheckout` is: the email address can't create another organization on this plan, and the visitor uses one they already have or gets in touch. It used to ask the visitor to try again, which cannot help. The message is in every language pack (`localization.anonymousCheckout.ownerLimitReached`), and a pack written before it says it in English.
+
+### Patch Changes
+
+- [#108](https://github.com/kaitencloud/sdk-js/pull/108) [`c4f7824`](https://github.com/kaitencloud/sdk-js/commit/c4f7824172e879276a5093f22b8512cb7c631d93) Thanks [@Lleios](https://github.com/Lleios)! - The keyboard focus indicator of the styled components is an opaque outline in `colorRing`, set 2px off the control, instead of a half-transparent ring around it. It reads at 3:1 or more on the default theme's surfaces in both colour modes (a button dimmed while it waits or is at its limit reads at about 2:1 in dark), and it shows in forced-colors mode. The buttons in the brand's gradient keep their gradient ring. A destructive button and a refused field show the outline too, in place of a red halo, and so does the call to action of a `Paywall` over a small area, which showed nothing. The two billing-interval buttons of `PricingTable` are 4px apart, so that neither covers the other's outline. If your CSS draws its own ring on a Kaiten control with `box-shadow`, style `outline` instead, or set `outline: none` beside it, in a rule at least as specific as `.kaiten .your-class:focus-visible` and loaded after the SDK's stylesheet.
+
+- [#113](https://github.com/kaitencloud/sdk-js/pull/113) [`0c81c1b`](https://github.com/kaitencloud/sdk-js/commit/0c81c1bfe732dba3bd0a8e482a52e498a4aff61f) Thanks [@Lleios](https://github.com/Lleios)! - `@kaitencloud/ai-codex` accepts `@openai/codex-sdk` up to 0.180: the optional peer range is now `>=0.163.0 <0.181.0`, as 0.175.0 to 0.180.0 declare the same `Thread`, `Usage` and `ThreadEvent` types as 0.174.0 (they add new kinds of thread item, which the wrapper passes through unread). `@kaitencloud/react-ui` depends on `@base-ui/react` ^1.10.0, which adds about 1 KB gzip to a bundle that includes `CheckoutFlow` or `AnonymousCheckoutFlow` and nothing to the others; three size budgets rise by as much.
+- Updated dependencies [[`6b8541f`](https://github.com/kaitencloud/sdk-js/commit/6b8541f7171d5712f7e6bde5188288e4f573905c)]:
+  - @kaitencloud/react@2.2.0
+
 ## 2.2.1
 
 ### Patch Changes
