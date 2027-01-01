@@ -20,6 +20,7 @@ export type Webhooks =
   | OnAddonUnarchivedWebhookRequest
   | OnAddonUpdatedWebhookRequest
   | OnBillingProviderConnectedWebhookRequest
+  | OnBillingProviderConnectionLostWebhookRequest
   | OnBillingProviderDisconnectedWebhookRequest
   | OnBillingProviderSyncFailedWebhookRequest
   | OnCheckoutSessionAbandonedWebhookRequest
@@ -815,11 +816,23 @@ export type BillingProvider = {
    * Whether it is set up for the organization; NOOP always is
    */
   connected: boolean;
+  /**
+   * How the connection was made: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when not connected, and for NOOP; OAUTH while connectionLost
+   */
+  connectionKind?: "KEY" | "OAUTH";
+  /**
+   * True when the OAuth connection was lost (a refresh refused, the authorization withdrawn): connected is false, and the organization must connect again. Absent otherwise
+   */
+  connectionLost?: boolean;
   kind: "NOOP" | "STRIPE";
   /**
    * Whether the connection reaches the provider's live account rather than a test one; null when not connected, and for NOOP
    */
   livemode: boolean | null;
+  /**
+   * The modes in which this deployment offers to connect the provider through OAuth. Absent when it offers none, as on Community and self-hosted
+   */
+  oauth?: ProviderOAuth;
   /**
    * Why it is not available; null when it is, and when the licensing authority cannot answer
    */
@@ -1612,6 +1625,10 @@ export type ConnectionDelivered = {
    */
   checkoutSessionId?: string;
   /**
+   * How it was connected: a key the organization pasted, or an OAuth authorization the provider granted, where the deployment offers one. Absent when the settings do not tell
+   */
+  connectionKind?: "KEY" | "OAUTH";
+  /**
    * The connector that configures it
    */
   connectorName: string;
@@ -1627,6 +1644,41 @@ export type ConnectionDelivered = {
    * The payment provider
    */
   providerKind: "STRIPE";
+  /**
+   * customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise
+   */
+  via?: "customer_session" | "checkout_session";
+};
+
+export type ConnectionLostDelivered = {
+  /**
+   * With via checkout_session: the session
+   */
+  checkoutSessionId?: string;
+  /**
+   * Only an OAuth connection is lost
+   */
+  connectionKind: "OAUTH";
+  /**
+   * The connector that configures it
+   */
+  connectorName: string;
+  /**
+   * With via customer_session: the session
+   */
+  customerSessionId?: string;
+  /**
+   * Whether the connection reached the provider's live account rather than a test one
+   */
+  livemode: boolean;
+  /**
+   * The payment provider
+   */
+  providerKind: "STRIPE";
+  /**
+   * Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn
+   */
+  reason: "REFRESH_REFUSED" | "TOKEN_NOT_SAVED" | "APP_UNINSTALLED";
   /**
    * customer_session: written through a kst_ customer session, under the vendor principal that minted it. checkout_session: written by an anonymous checkout, under system:kaiten. Absent otherwise
    */
@@ -1671,6 +1723,33 @@ export type ConnectorActivation = {
    * Stable connector identifier
    */
   connectorName: string;
+};
+
+export type ConnectorOAuth = {
+  /**
+   * The provider account
+   */
+  accountId: string;
+  /**
+   * When the organization connected it
+   */
+  connectedAt: string;
+  /**
+   * Whether the connection reaches the provider's live account rather than a test one
+   */
+  livemode: boolean;
+  /**
+   * When it was lost. Absent while it is ACTIVE.
+   */
+  lostAt?: string;
+  /**
+   * Why: the provider refused a token refresh (a revoked authorization), a refreshed token could not be saved, or the provider reported the authorization withdrawn. Absent while it is ACTIVE.
+   */
+  lostReason?: "REFRESH_REFUSED" | "TOKEN_NOT_SAVED" | "APP_UNINSTALLED";
+  /**
+   * LOST: no credential Kaiten holds reaches the account any more; the organization must connect again
+   */
+  status: "ACTIVE" | "LOST";
 };
 
 export type ConnectorSettings = {
@@ -1728,6 +1807,10 @@ export type ConnectorState = {
    * Whether this organization's license includes the connector. True for an ungated connector.
    */
   entitled: boolean;
+  /**
+   * The organization's OAuth connection to the connector's provider. Absent when it has none.
+   */
+  oauth?: ConnectorOAuth;
   /**
    * Registered connector version. Absent when the connector is not available.
    */
@@ -8029,6 +8112,11 @@ export type ProviderLineLimit = {
    */
   limit: number;
   providerKind: "STRIPE";
+};
+
+export type ProviderOAuth = {
+  live: boolean;
+  test: boolean;
 };
 
 export type ProviderRecord = {
@@ -28805,6 +28893,26 @@ export type OnBillingProviderConnectedWebhookPayload = {
 export type OnBillingProviderConnectedWebhookRequest = {
   body: OnBillingProviderConnectedWebhookPayload;
   key: "com.kaiten.billing_provider.v1.connected";
+  path?: never;
+  query?: never;
+};
+
+export type OnBillingProviderConnectionLostWebhookPayload = {
+  data: ConnectionLostDelivered;
+  headers?: EventHeaders;
+  /**
+   * Event name
+   */
+  name: "BILLING_PROVIDER_CONNECTION_LOST";
+  /**
+   * Event type
+   */
+  type: "com.kaiten.billing_provider.v1.connection_lost";
+};
+
+export type OnBillingProviderConnectionLostWebhookRequest = {
+  body: OnBillingProviderConnectionLostWebhookPayload;
+  key: "com.kaiten.billing_provider.v1.connection_lost";
   path?: never;
   query?: never;
 };
