@@ -3,7 +3,7 @@
 
 import { defineConfig } from "vite-plus";
 
-import { tsgoPath } from "../../scripts/tsgo-path.mjs";
+import { tsgoModuleUrl } from "../../scripts/tsgo-path.mjs";
 
 export default defineConfig({
   staged: {
@@ -23,7 +23,7 @@ export default defineConfig({
     },
     dts: {
       generator: "tsgo",
-      tsgo: { path: tsgoPath },
+      tsgo: { moduleUrl: tsgoModuleUrl },
     },
     deps: {
       neverBundle: ["react", "react-dom", "react/jsx-runtime"],

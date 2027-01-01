@@ -3,7 +3,7 @@
 
 import { defineConfig } from "vite-plus";
 
-import { tsgoPath } from "../../scripts/tsgo-path.mjs";
+import { tsgoModuleUrl } from "../../scripts/tsgo-path.mjs";
 import { buildKaitenCss } from "./scripts/build-kaiten-css.ts";
 import { copyBrandAssets } from "./scripts/copy-brand-assets.ts";
 
@@ -17,7 +17,7 @@ export default defineConfig({
     },
     dts: {
       generator: "tsgo",
-      tsgo: { path: tsgoPath },
+      tsgo: { moduleUrl: tsgoModuleUrl },
     },
     exports: {
       customExports: {
