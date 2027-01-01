@@ -810,6 +810,8 @@ function useProblemText(
           return words.invalidEmail;
         case "quota_reached":
           return words.quotaReached;
+        case "owner_limit_reached":
+          return words.ownerLimitReached;
         case "session_closed":
           return words.sessionClosed;
         case "session_lost":

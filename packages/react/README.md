@@ -601,9 +601,10 @@ function Signup({ licensePriceId }: { licensePriceId: string }) {
 - **Refusals have names.** `problem` classifies what the last attempt was refused with:
   `turnstile_failed`, `turnstile_unavailable` and `rate_limited` with their wait, `not_self_serve`,
   `plan_not_available`, `not_payable_online`, `addon_refused`, `voucher_invalid`, `invalid_email`,
-  `quota_reached`, `session_closed`, `session_lost`, `due_today_changed`, `completion_pending` (set
-  by the hook while `completing`, with no `error`), `network`, `unavailable`,
-  `not_available` (the key does not allow it, or the `returnUrl` is not on its allowed origins: a
+  `quota_reached`, `owner_limit_reached` (the e-mail address already owns as many organizations on
+  this plan as one address may, which trying again cannot change), `session_closed`, `session_lost`,
+  `due_today_changed`, `completion_pending` (set by the hook while `completing`, with no `error`),
+  `network`, `unavailable`, `not_available` (the key does not allow it, or the `returnUrl` is not on its allowed origins: a
   host configuration to fix, on the start a refused publishable key too; also this page's origin not
   being allowed, and billing being off or not included) and `other`. Its steps, its refusals, the way it opened the payment provider's
   page, how the payment is waited on and the state of the widget may gain a member in a minor

@@ -51,6 +51,7 @@ test.each([
   [422, "InvalidEmail", "invalid_email"],
   [422, "InvalidReturnUrl", "not_available"],
   [409, "EntitlementLimitReached", "quota_reached"],
+  [409, "OwnerLimitReached", "owner_limit_reached"],
 ] as const)("%i .%s is %s, under the start and the confirm alike", (status, reason, kind) => {
   for (const useCase of ["CreateCheckoutSession", "ConfirmCheckoutSession", "Something.New"]) {
     expect(anonymousCheckoutProblem(refused(status, `${useCase}.${reason}`))).toEqual({ kind });
@@ -87,6 +88,11 @@ test("a code has to end in the reason, whole, and carry the status of the refusa
   });
   expect(
     anonymousCheckoutProblem(refused(422, "ConfirmCheckoutSession.EntitlementLimitReached")),
+  ).toEqual({
+    kind: "other",
+  });
+  expect(
+    anonymousCheckoutProblem(refused(422, "ConfirmCheckoutSession.OwnerLimitReached")),
   ).toEqual({
     kind: "other",
   });

@@ -590,6 +590,35 @@ export const QuotaReached: Story = {
   },
 };
 
+export const OwnerLimitReached: Story = {
+  name: "The email already has all the organizations it may have on this plan",
+  args: { plan: starter },
+  decorators: [
+    anonymousCheckoutDecorator({
+      fail: {
+        confirmCheckout: new KaitenError({
+          title: "owner limit",
+          status: 409,
+          code: "ConfirmCheckoutSession.OwnerLimitReached",
+        }),
+      },
+    }),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = await start(canvasElement, "Start for free");
+    await expect(
+      await canvas.findByText(
+        "This email address can't create another organization on this plan. Use an organization you already have, or contact us.",
+        {},
+        SLOW,
+      ),
+    ).toBeInTheDocument();
+    // Another try answers the same: the visitor is not asked for one, and may change the address.
+    await expect(canvas.queryByText(/try again/i)).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Change my choices" })).toBeEnabled();
+  },
+};
+
 export const NotOffered: Story = {
   name: "The key cannot start an anonymous checkout",
   decorators: [anonymousCheckoutDecorator({ off: true })],

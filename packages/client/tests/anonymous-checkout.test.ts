@@ -1573,6 +1573,7 @@ describe("the refusals", () => {
     [422, "CreateCheckoutSession.FallbackRequired", "start"],
     [403, "PublicAuth.OriginNotAllowed", "start"],
     [409, "ConfirmCheckoutSession.EntitlementLimitReached", "confirm"],
+    [409, "ConfirmCheckoutSession.OwnerLimitReached", "confirm"],
     [422, "ConfirmCheckoutSession.ProviderCannotCapturePayment", "confirm"],
   ] as const)("%i %s stays a plain KaitenError, read by its code", async (status, code, call) => {
     const error = await refusalOf(status, code, {}, call);

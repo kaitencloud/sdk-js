@@ -312,6 +312,8 @@ export const fr: KaitenLocalization = {
     completingAdvice: "Gardez cette page ouverte et ne commencez pas d'autre commande.",
     completionPending:
       "La finalisation de votre commande prend plus de temps que prévu. Elle est peut-être déjà payée\u00a0: contactez-nous avant de commencer une autre commande. Nous vérifierons à nouveau à votre retour dans cette fenêtre.",
+    ownerLimitReached:
+      "Cette adresse e-mail ne peut pas créer d'autre organisation avec cette offre. Utilisez une organisation existante ou contactez-nous.",
   },
   subscription: {
     trial: "Essai",

@@ -259,6 +259,12 @@ export interface KaitenAnonymousCheckoutWords {
    * already be paid, and the buyer contacts the vendor before starting another checkout.
    */
   completionPending?: string;
+  /**
+   * Said when the e-mail address already holds as many organizations on this plan as one address may
+   * (the problem `owner_limit_reached`): use one of them, or contact the vendor. Optional: a pack
+   * without it says the English of `@kaitencloud/react-ui`.
+   */
+  ownerLimitReached?: string;
 }
 
 /**

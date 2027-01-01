@@ -81,6 +81,8 @@ export const englishAnonymousCheckoutWords: Required<KaitenAnonymousCheckoutWord
   completingAdvice: "Keep this page open, and don't start another checkout.",
   completionPending:
     "Your order is taking longer than usual to finish. It may already be paid: contact us before you start another checkout. We'll check again when you come back to this window.",
+  ownerLimitReached:
+    "This email address can't create another organization on this plan. Use an organization you already have, or contact us.",
 };
 
 /** The words an anonymous checkout says: the language's, and the host's own over them, over the English ones. */

@@ -139,6 +139,13 @@ test("a host that overrides one word of a language that has none still has the E
   expect(words.startFree).toBe(englishAnonymousCheckoutWords.startFree);
 });
 
+test("a pack written before the word of a refusal for too many organizations says it in English", () => {
+  const { ownerLimitReached: _limit, ...older } = fr.anonymousCheckout!;
+  const words = probe({ ...fr, anonymousCheckout: older });
+  expect(words.quotaReached).toBe(fr.anonymousCheckout!.quotaReached);
+  expect(words.ownerLimitReached).toBe(englishAnonymousCheckoutWords.ownerLimitReached);
+});
+
 test("a pack written before the words of a checkout Kaiten completes says them in English", () => {
   const {
     completing: _completing,
