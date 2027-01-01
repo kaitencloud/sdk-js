@@ -60,7 +60,8 @@ allowBuilds:
 # No typescript override: it would force TypeScript 7 onto the codegen packages.
 overrides:
   # `@*` keys, as `vp migrate` writes them: they pin the semver ranges transitive and
-  # peer declarations use, and leave `catalog:` references to the catalog.
+  # peer declarations use. Since pnpm 12.20 they also match `catalog:` references, so
+  # the lockfile records those specifiers as the pinned version, not as `catalog:`.
   vite@*: "catalog:"
   # Force every Vitest (including vite-plus's own dep) onto the single pinned copy
   # so mocks/expect/runner state aren't split across versions.
