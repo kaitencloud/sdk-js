@@ -12,7 +12,7 @@ import {
 } from "@kaitencloud/react";
 import { useIcons } from "../../../appearance/icons.tsx";
 import { useMergedAppearance } from "../../../appearance/context.tsx";
-import { cn } from "../../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../../lib/utils.ts";
 import { useAssertWrappedByKaitenProvider } from "../../../style-root/kaiten-style-root.tsx";
 import { useTrackComponent } from "@kaitencloud/react/internal";
 import { Card, CardContent, CardHeader, CardTitle } from "../../ui/card.tsx";
@@ -304,6 +304,13 @@ function IncludedFeaturesImpl({ appearance, unstyled = false }: IncludedFeatures
     </TableHeader>
   );
 
+  // One element for both layouts: only one of the two shows, and they must not drift apart.
+  const unlimitedSummary = unlimitedRows.length ? (
+    <summary className={cn("cursor-pointer text-xs text-ktn-muted-foreground", FOCUS_OUTLINE)}>
+      {localization.includedFeatures.unlimitedGroup(unlimitedRows.length)}
+    </summary>
+  ) : null;
+
   return (
     // `@container/ktn` is what the table↔cards switch below now measures, and it is
     // the ONLY declaration of that container in the SDK today — the classes have a
@@ -327,11 +334,9 @@ function IncludedFeaturesImpl({ appearance, unstyled = false }: IncludedFeatures
             {header}
             <TableBody>{primaryRows.map(renderRow)}</TableBody>
           </Table>
-          {unlimitedRows.length ? (
+          {unlimitedSummary ? (
             <details className="mt-3">
-              <summary className="cursor-pointer text-xs text-ktn-muted-foreground">
-                {localization.includedFeatures.unlimitedGroup(unlimitedRows.length)}
-              </summary>
+              {unlimitedSummary}
               <Table className={cn("mt-2", merged.elements?.table)}>
                 {header}
                 <TableBody>{unlimitedRows.map(renderRow)}</TableBody>
@@ -342,11 +347,9 @@ function IncludedFeaturesImpl({ appearance, unstyled = false }: IncludedFeatures
         {/* below md : stacked cards (no horizontal scroll) */}
         <div className="ktn-only-mobile">
           {primaryRows.map(renderMobileCard)}
-          {unlimitedRows.length ? (
+          {unlimitedSummary ? (
             <details className="mt-1">
-              <summary className="cursor-pointer text-xs text-ktn-muted-foreground">
-                {localization.includedFeatures.unlimitedGroup(unlimitedRows.length)}
-              </summary>
+              {unlimitedSummary}
               <div className="mt-2 flex flex-col gap-2">{unlimitedRows.map(renderMobileCard)}</div>
             </details>
           ) : null}

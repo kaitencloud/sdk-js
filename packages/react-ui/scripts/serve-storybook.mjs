@@ -3,18 +3,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Minimal static file server for `storybook-static/`, used by the visual
- * regression suite (`tests/visual/`). No new runtime dependency — pure Node.
+ * Minimal static file server for `storybook-static/`, used by the two browser
+ * suites (`tests/visual/`, `tests/layout/`). No new runtime dependency — pure Node.
  *
- * Usage:  node scripts/serve-storybook.mjs [port]
- * Stops on SIGTERM / SIGINT, which is what Playwright's `webServer` sends.
+ * Usage:  node scripts/serve-storybook.mjs [directory] [port]
+ * Without a port it takes a free one, and prints the address it listens on.
+ * Stops on SIGTERM / SIGINT.
  */
 import { createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 
 const root = resolve(process.argv[2] ?? "storybook-static");
-const port = Number(process.env.PORT ?? process.argv[3] ?? 6007);
+const port = Number(process.argv[3] ?? 0);
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -70,7 +71,7 @@ const server = createServer((req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   // eslint-disable-next-line no-console
-  console.log(`[serve-storybook] http://127.0.0.1:${port} (root: ${root})`);
+  console.log(`[serve-storybook] http://127.0.0.1:${server.address().port} (root: ${root})`);
 });
 
 const shutdown = () => {

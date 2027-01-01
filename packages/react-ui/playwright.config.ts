@@ -18,8 +18,6 @@ import { defineConfig, devices } from "@playwright/test";
  * sensitive (Chromium on Linux); we only commit the Linux baseline since CI is
  * the source of truth — local diffs against macOS/Windows are not committed.
  */
-const PORT = 6007;
-
 export default defineConfig({
   testDir: "tests/visual",
   fullyParallel: false,
@@ -31,7 +29,8 @@ export default defineConfig({
   workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: {
-    baseURL: `http://127.0.0.1:${PORT}`,
+    // The port `webServer` below reads from its server: each worker loads this file after that.
+    baseURL: `http://127.0.0.1:${process.env.REACT_UI_TEST_PORT}`,
     trace: "retain-on-failure",
     video: "off",
     screenshot: "off",
@@ -90,9 +89,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `node scripts/serve-storybook.mjs storybook-static ${PORT}`,
-    port: PORT,
-    reuseExistingServer: !process.env.CI,
+    // Port 0: the system gives a free one, and the server prints it. A fixed port would let a run
+    // measure whatever already listens there: a Storybook in development, another checkout's build.
+    command: "node scripts/serve-storybook.mjs storybook-static 0",
+    // Kept in the environment as REACT_UI_TEST_PORT, for the workers.
+    wait: { stdout: /http:\/\/127\.0\.0\.1:(?<react_ui_test_port>\d+)/ },
     timeout: 30_000,
     stdout: "ignore",
     stderr: "pipe",

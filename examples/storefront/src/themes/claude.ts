@@ -123,9 +123,8 @@ export const claudeExport = {
 /**
  * Where the export fails WCAG AA (4.5:1) for text, and what the storefront uses instead. A label
  * stays white on a brand fill, so it is the fill that gives way: the smallest darkening that
- * reaches 4.5:1, found with `legible()` of `color.ts` (the channels move toward black in steps of
- * 0.5%, so hue and saturation are kept). Ratios are under each `reason`'s numbers, held by
- * `tests/themes.test.ts`.
+ * reaches 4.5:1 (the channels move toward black in steps of 0.5%, so hue and saturation are kept).
+ * `tests/themes.test.ts` makes the same search, and holds each value to what it finds.
  */
 export const claudeOverrides: readonly Override[] = [
   {

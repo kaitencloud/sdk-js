@@ -215,6 +215,29 @@ test("Neo Brutalism puts its offset shadow and its borders on the components", a
   await expect(page.locator(".panel").first()).toHaveCSS("border-top-color", dark.border);
 });
 
+// The storefront loads the SDK's published stylesheet, and draws a shadow of its own on the buttons.
+test("Neo Brutalism's button shows the keyboard's outline, and keeps its shadow", async ({
+  page,
+  standIn,
+}) => {
+  await openPortal(page, standIn);
+  await picker(page).selectOption("neo-brutalism");
+  const button = primaryButton(page);
+
+  await button.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+
+  await expect(button).toHaveCSS("outline-style", "solid");
+  await expect(button).toHaveCSS("outline-width", "2px");
+  await expect(button).toHaveCSS("outline-offset", "2px");
+  await expect(button).toHaveCSS("outline-color", rgb(neoBrutalism.light.ring!));
+  // The theme's shadow alone: no ring is drawn with it.
+  await expect(button).toHaveCSS("box-shadow", "rgba(0, 0, 0, 0.5) 4px 4px 0px 0px");
+});
+
 test("going back to Kaiten gives today's look again, whatever the colour mode", async ({
   page,
   standIn,

@@ -9,7 +9,7 @@ import {
   type KaitenPortalBillingWords,
 } from "@kaitencloud/react";
 
-import { cn } from "../../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../../lib/utils.ts";
 import { usePortalBillingWords } from "../../shared/billing-words.ts";
 import { grantDescription } from "../../shared/grant-description.ts";
 
@@ -179,7 +179,10 @@ export function ProvenanceNote({
         aria-controls={id}
         aria-label={`${words.provenance}: ${name}`}
         onClick={() => setOpen((value) => !value)}
-        className="ktn-own inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-ktn-border font-ktn-mono text-[11px] leading-none text-ktn-muted-foreground hover:bg-ktn-secondary focus-visible:ring-2 focus-visible:ring-ktn-primary/50 focus-visible:outline-none"
+        className={cn(
+          "ktn-own inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-ktn-border font-ktn-mono text-[11px] leading-none text-ktn-muted-foreground hover:bg-ktn-secondary",
+          FOCUS_OUTLINE,
+        )}
       >
         <span aria-hidden="true">i</span>
       </button>

@@ -307,6 +307,7 @@ the same class names, keeps the host's styling in each arrangement.
 - `appearance` on `KaitenStyleRoot` is the single theming entry point: `appearance.variables` for color/font/radius token overrides, `modes` for per-colour-mode palettes, plus `elements` and `icons`.
 - Preset themes are exported via `themes` (e.g. `appearance={themes.midnight}`). **No preset carries a `baseTheme`**: light/dark is the host's decision, and a preset that took it with it turned a light page into a dark island. Their surfaces live under `modes`, so they apply only where they were designed to. `themes.default` overrides nothing — it is the built-in look.
 - Portal stacking is configurable via `appearance.zIndex` or the `--ktn-z-portal` CSS variable. `useKaitenPortalContainer()` returns the mount node for a host's own portals, so the tokens under `.kaiten` reach them.
+- `colorRing` is the colour of the keyboard focus outline, drawn at full strength, 2px off the control. It is not derived from `colorBackground`: when you move the surfaces, give one that reads at 3:1 on them.
 
 ### Colour mode
 
@@ -381,7 +382,9 @@ of keeping the light theme's white cards on your dark page:
 <KaitenStyleRoot appearance={{ variables: { colorBackground: "#0f172a" } }} />
 ```
 
-Any surface you set explicitly wins over the derivation, token by token.
+Any surface you set explicitly wins over the derivation, token by token. The focus outline is not
+one of them: with a dark background in light mode, set `colorRing` too (`"#a78bfa"` reads on this
+one).
 
 ### Theme playground
 
@@ -481,7 +484,10 @@ vp run test:visual:report
 ```
 
 `scripts/serve-storybook.mjs` serves `storybook-static/` over loopback while
-the tests run. Playwright's `webServer` config boots it automatically.
+the tests run. Playwright's `webServer` config boots it automatically. Each run of
+the visual or the layout suite (`vp run test:layout`) starts its own server, on a
+free port the system gives: it never measures a Storybook that was already
+running, and two checkouts can test at once.
 
 ### Updating the committed baselines
 

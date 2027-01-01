@@ -8,7 +8,7 @@ import { useIcons } from "../../appearance/icons.tsx";
 import type { KaitenAppearance } from "../../appearance/types.ts";
 import { usePlans, useLocalization, type Plan, type PlanEntitlement } from "@kaitencloud/react";
 import { publishedPlans } from "../../lib/published-plans.ts";
-import { cn } from "../../lib/utils.ts";
+import { cn, FOCUS_OUTLINE } from "../../lib/utils.ts";
 import { useAssertWrappedByKaitenProvider } from "../../style-root/kaiten-style-root.tsx";
 import { useTrackComponent } from "@kaitencloud/react/internal";
 import { Badge } from "../ui/badge.tsx";
@@ -289,6 +289,7 @@ export function FeatureCatalog({
                 onClick={() => setCategory(value)}
                 className={cn(
                   "ktn-own rounded-full border px-4 py-1 text-xs font-medium transition-colors",
+                  FOCUS_OUTLINE,
                   active
                     ? "border-transparent bg-ktn-primary text-ktn-primary-foreground"
                     : "text-ktn-muted-foreground hover:bg-ktn-secondary",
@@ -317,7 +318,10 @@ export function FeatureCatalog({
                 <Card
                   className={cn(
                     "ktn-own h-full gap-5 rounded-[1rem] py-6",
-                    interactive && "cursor-pointer transition-colors hover:border-ktn-primary",
+                    interactive && [
+                      "cursor-pointer transition-colors hover:border-ktn-primary",
+                      FOCUS_OUTLINE,
+                    ],
                     merged.elements?.card,
                   )}
                   {...(interactive

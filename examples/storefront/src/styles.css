@@ -1033,12 +1033,3 @@ code {
   [data-slot="button"][data-variant="outline"] {
   border-width: var(--theme-border-width, 1px);
 }
-
-/* A shadow of its own would take the focus ring (a shadow too) with it: put it back. */
-:root[data-palette]:not([data-palette="kaiten"])
-  .kaiten
-  [data-slot="button"]:not([data-variant="ghost"], [data-variant="link"]):focus-visible {
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--focus) 50%, transparent),
-    var(--shadow-xs);
-}
