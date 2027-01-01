@@ -8,7 +8,7 @@ catalog:
   esbuild: 0.28.2
   "@changesets/changelog-github": ^2.0.1
   "@changesets/cli": ^3.2.0
-  "@graphql-codegen/cli": ^8.0.0
+  "@graphql-codegen/cli": ^8.0.1
   "@graphql-codegen/client-preset": ^7.0.1
   "@graphql-typed-document-node/core": ^3.3.0
   "@openfeature/ofrep-provider": ^0.2.5
