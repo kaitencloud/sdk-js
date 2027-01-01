@@ -71,6 +71,18 @@ overrides:
   # instances. Under `vp run -r test` the root then ran react's suites with one while
   # the test files imported the other ("Vitest failed to find the current suite").
   jsdom: "catalog:"
+  # Security fixes their parents do not let in. Development tooling only: no published
+  # package depends on any of these. Each one goes when its parent's range reaches the
+  # patched version by itself.
+  # @hey-api/openapi-ts 0.99.0, the latest, pins its dependencies exactly:
+  # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (cross-spawn),
+  # GHSA-rfgr-cjwv-66j6 (semver), and the js-yaml advisories patched up to 4.3.3.
+  "@hey-api/shared>cross-spawn": ^7.1.1
+  "@hey-api/shared>semver": ^7.8.6
+  "@hey-api/json-schema-ref-parser>js-yaml": ^4.3.3
+  # graphql-config 6.0.0, the latest, asks for ^10, a line that got no patch:
+  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4. It only calls `minimatch(path, pattern)`.
+  "graphql-config>minimatch": ^11.0.8
 peerDependencyRules:
   allowAny:
     - vitest
